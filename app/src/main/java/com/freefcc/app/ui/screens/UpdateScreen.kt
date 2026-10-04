@@ -111,7 +111,7 @@ fun UpdateScreenContent(
             Spacer(Modifier.weight(1f))
             StatusBadge(
                 text = if (state.updateAvailable) "🔴 UPDATE AVAILABLE" else "🟢 UP TO DATE",
-                color = if (state.updateAvailable) StatusGreen else TextMuted
+                color = if (state.updateAvailable) StatusRed else StatusGreen
             )
         }
 

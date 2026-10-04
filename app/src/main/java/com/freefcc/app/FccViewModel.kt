@@ -889,22 +889,35 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {}
         }
 
-        // Fallback: try explicit component — DJI Fly's main activity
-        for (activityName in listOf(
-            "dji.pilot2.lite.LauncherActivity",
-            "dji.go.v5.MainActivity",
-            "dji.pilot2.lite.LiteLauncherActivity",
-            "dji.go.v5.SplashActivity"
-        )) {
-            val explicitIntent = android.content.Intent().apply {
-                component = android.content.ComponentName("dji.go.v5", activityName)
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+        // Fallback 1b: try Vitya modded DJI Fly (dji.go.v6)
+        intent = pm.getLaunchIntentForPackage("dji.go.v6")
+        if (intent != null) {
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
-                app.startActivity(explicitIntent)
-                log("Launched DJI Fly")
+                app.startActivity(intent)
+                log("Launched DJI Fly (Vitya)")
                 return true
             } catch (_: Exception) {}
+        }
+
+        // Fallback: try explicit component — DJI Fly's main activity
+        for (pkg in listOf("dji.go.v5", "dji.go.v6")) {
+            for (activityName in listOf(
+                "dji.pilot2.lite.LauncherActivity",
+                "dji.go.v5.MainActivity",
+                "dji.pilot2.lite.LiteLauncherActivity",
+                "dji.go.v5.SplashActivity"
+            )) {
+                val explicitIntent = android.content.Intent().apply {
+                    component = android.content.ComponentName(pkg, activityName)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    app.startActivity(explicitIntent)
+                    log(if (pkg == "dji.go.v6") "Launched DJI Fly (Vitya)" else "Launched DJI Fly")
+                    return true
+                } catch (_: Exception) {}
+            }
         }
 
         // Fallback 2: try dji.go.v4
@@ -929,7 +942,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {}
         }
 
-        log("DJI Fly, DJI Go 4, or DJI Pilot 2 is not installed or cannot launch")
+        log("DJI Fly, Vitya, DJI Go 4, or DJI Pilot 2 is not installed or cannot launch")
         return false
     }
 
@@ -1765,8 +1778,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
 
             prefs.edit().putLong("last_update_check", System.currentTimeMillis()).apply()
 
-            val isNewer = info.isNewerThan(APP_VERSION, channel) ||
-                (channel == "stable" && info.version != APP_VERSION && !info.isPreRelease)
+            val isNewer = info.isNewerThan(APP_VERSION, channel)
 
             update {
                 copy(
@@ -2557,7 +2569,12 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             return ""
         }
         val serial = try {
-            transport.probeSerial(2_500, effectivePort)
+            val passive = transport.probeSerial(2_000, effectivePort)
+            if (passive.isNotEmpty()) {
+                passive
+            } else {
+                transport.probeSerialActive(800, effectivePort)
+            }
         } finally {
             sessionLease.close()
             Port40007Lock.releaseFromLed(portLease)

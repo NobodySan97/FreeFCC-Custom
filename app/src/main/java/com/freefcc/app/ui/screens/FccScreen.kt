@@ -153,7 +153,7 @@ fun FccScreen(
     val onRequestOverlay: (Boolean) -> Unit = { enabled: Boolean ->
         if (!enabled) {
             viewModel.setFloatingButtonEnabled(false)
-        } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)) {
+        } else if (Settings.canDrawOverlays(context)) {
             viewModel.setFloatingButtonEnabled(true)
         } else {
             Toast.makeText(

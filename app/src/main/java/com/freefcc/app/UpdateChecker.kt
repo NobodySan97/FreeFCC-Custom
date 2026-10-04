@@ -50,6 +50,14 @@ data class UpdateInfo(
 
 object UpdateChecker {
 
+    private val BODY_SHA_REGEX =
+        Regex("""(?:APK\s+)?SHA-?256:\s*([0-9a-fA-F]{64})""", RegexOption.IGNORE_CASE)
+
+    internal fun extractSha256FromBody(raw: String): String? {
+        val normalized = raw.replace("\\r\\n", "\n").replace("\\n", "\n")
+        return BODY_SHA_REGEX.find(normalized)?.groupValues?.get(1)?.lowercase()
+    }
+
     internal fun normalizeReleaseBody(raw: String): String = raw
         .replace("\\r\\n", "\n")
         .replace("\\n", "\n")
@@ -119,7 +127,8 @@ object UpdateChecker {
 
             val tagName = json.optString("tag_name", "").removePrefix("v")
             val name = json.optString("name", "v$tagName")
-            val changelog = normalizeReleaseBody(json.optString("body", ""))
+            val rawBody = json.optString("body", "")
+            val changelog = normalizeReleaseBody(rawBody)
             val publishedAt = json.optString("published_at", "")
             val isPreRelease = json.optBoolean("prerelease", false)
 
@@ -139,6 +148,10 @@ object UpdateChecker {
                         .takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
                     break
                 }
+            }
+
+            if (sha256 == null) {
+                sha256 = extractSha256FromBody(rawBody)
             }
 
             if (apkUrl == null) return null
@@ -179,7 +192,8 @@ object UpdateChecker {
 
             if (conn.responseCode != 200) return null
 
-            val totalBytes = conn.contentLengthLong.coerceAtLeast(1L)
+            val contentLength = conn.contentLengthLong
+            val totalBytes = (if (contentLength > 0L) contentLength else info.apkSize).coerceAtLeast(1L)
             val outputDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val outputFile = File(outputDir, "freefcc_update.apk")
             val md = info.sha256?.let { MessageDigest.getInstance("SHA-256") }

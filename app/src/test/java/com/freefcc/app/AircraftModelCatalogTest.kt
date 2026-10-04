@@ -145,4 +145,25 @@ class AircraftModelCatalogTest {
             assertNull(screen.toString(), AircraftModelCatalog.findOnScreen(screen))
         }
     }
+
+    @Test
+    fun ignoresSentenceFragmentsThatStartWithDji() {
+        listOf(
+            "DJI Aircraft Terms of Use",
+            "DJI Terms of Use",
+            "DJI Mavic3 Series",
+            "DJI Aircraft",
+            "Read the DJI Terms of Use"
+        ).forEach { label ->
+            org.junit.Assert.assertNull(label, AircraftModelCatalog.findOnScreen(listOf(label, "Battery 87%")))
+        }
+    }
+
+    @Test
+    fun readsTheModelInFrontOfAForeignWord() {
+        assertEquals(
+            "DJI Lito X1",
+            AircraftModelCatalog.findOnScreen(listOf("DJI Lito X1 donanım yazılımı"))?.name
+        )
+    }
 }

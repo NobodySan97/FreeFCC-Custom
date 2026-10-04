@@ -101,9 +101,25 @@ class DjiFlyAccessibilityService : AccessibilityService() {
             "fpv_setting_safe_return_point_update_window_current_drone_location_note",
             "fpv_tips_target_location_lost_rth"
         )
+        val STATIC_FALLBACK_PHRASES = setOf(
+            "home point updated",
+            "home point updated. please check on map",
+            "home point has been updated",
+            "the home point has been updated",
+            "punto di partenza aggiornato",
+            "punto de origen actualizado",
+            "punto de partida actualizado",
+            "point de départ mis à jour",
+            "heimatpunkt aktualisiert",
+            "heimatpunkt wurde aktualisiert",
+            "домашняя точка обновлена",
+            "返航点已刷新",
+            "返航点已刷新，请留意返航点位置",
+            "ホームポイントが更新されました"
+        ).map(DjiFlyHomePointMatcher::normalize).toSet()
     }
 
-    @Volatile private var homePointPhrases: Set<String> = emptySet()
+    @Volatile private var homePointPhrases: Set<String> = STATIC_FALLBACK_PHRASES
     private var lastLoggedSignature = ""
     private var lastLoggedAtMs = 0L
     private var lastUiSnapshot = ""
@@ -375,9 +391,9 @@ class DjiFlyAccessibilityService : AccessibilityService() {
             createPackageContext(DJI_FLY_PACKAGE, Context.CONTEXT_IGNORE_SECURITY)
         } catch (e: Exception) {
             FccViewModel.logServiceEvent(
-                "DJI FLY ACCESSIBILITY TEST: DJI Fly resources unavailable: ${e.message}"
+                "DJI FLY ACCESSIBILITY TEST: DJI Fly resources unavailable: ${e.message}; using static fallbacks"
             )
-            return DjiFlyPhraseCatalog(emptySet(), 0)
+            return DjiFlyPhraseCatalog(STATIC_FALLBACK_PHRASES, 0)
         }
 
         val baseResources = packageContext.resources
@@ -392,6 +408,7 @@ class DjiFlyAccessibilityService : AccessibilityService() {
         }
 
         val phrases = buildSet {
+            addAll(STATIC_FALLBACK_PHRASES)
             localeTags.forEach { languageTag ->
                 val locale = Locale.forLanguageTag(languageTag)
                 val configuration = Configuration(baseResources.configuration).apply {
