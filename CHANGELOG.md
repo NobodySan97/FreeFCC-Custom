@@ -1,6 +1,16 @@
 # Changelog
 
-## 1.5.86 — 2026-09-11
+## 1.5.88 — 2026-10-04
+
+- **Fix Permesso Vibrazione & Pulizia SDK:** Aggiunto il permesso `<uses-permission android:name="android.permission.VIBRATE" />` per correggere il lint error fatale ed eliminati i controlli di versione SDK obsoleti (< API 23/26) per target nativo Android 10+ (DJI RC 2 / RC Pro).
+- **Verifica Aggiornamenti Semantica & UI Badge:** La verifica aggiornamenti utilizza ora un confronto semantico rigoroso (`isNewerThan`) senza falsi avvisi di downgrade in caso di build locali o canali stabili; corretto il colore del badge di stato in `UpdateScreen`.
+- **Integrità SHA-256 e Download APK Resiliente:** Estrazione automatica del checksum SHA-256 dalle note di rilascio GitHub e calcolo affidabile della percentuale di download anche con risposte HTTP chunked (`Transfer-Encoding: chunked`).
+- **Resilienza Rilevamento Home Point:** Inclusione di un catalogo multilingua statico di fallback (`STATIC_FALLBACK_PHRASES`) per garantire l'armamento dell'Auto FCC anche se la lettura delle risorse di DJI Fly fallisce.
+- **Filtro Anti-Frammenti Riconoscimento Drone:** Introdotto il filtro di validazione `isModelWord` e `CATALOG_NAMES` in `AircraftModelCatalog` per impedire che testi a schermo (es. termini d'uso o dialoghi DJI) vengano scambiati per modelli di drone.
+- **Rilevamento Seriale 4G con Fallback Attivo:** In `getOrProbeSerial()`, qualora la telemetria passiva non fornisca il seriale entro 2 secondi, viene eseguita immediatamente la query attiva (`probeSerialActive`), garantendo la risoluzione affidabile del seriale per il payload 4G.
+- **Compatibilità Avvio Vitya Mod:** Integrato il rilevamento e l'avvio diretto di varianti moddate di DJI Fly (`dji.go.v6`).
+
+## 1.5.87 — 2026-09-11
 
 - **Compatibilità Mod Vitya (`dji.go.v6`):** Aggiunta la policy di mutua esclusione `AutoFccPackagePolicy` che rileva l'esecuzione di DJI Fly moddata (Vitya, `dji.go.v6`) e mette automaticamente in pausa l'Auto FCC per prevenire conflitti seriali sul radiocomando, riattivandosi all'apertura di DJI Fly stock (`dji.go.v5`).
 - **Risoluzione Dinamica Parametri (GPS & LED):** Introdotti `ParameterAddress` e `ParameterHash` per risolvere dinamicamente i nomi dei parametri firmware (inclusi i nomi abbreviati `forearm_led_ctrl` e `gps_enable` delle serie più recenti come Lito X1) con ricalcolo e riscrittura CRC del profilo LED tramite `LedProfileHash`.
