@@ -1,6 +1,17 @@
 # Changelog
 
-## 1.5.88 — 2026-10-04
+## 1.5.89 - 2026-12-17
+
+- **Allineamento Selettivo a Upstream v1.6.3:** Integrati i miglioramenti applicabili preservando tutte le funzionalità e la UI split della fork (LAN API, overlay, Auto FCC Home Point/10 s, GPS/LED, 4G mirato, `minSdk 29`).
+- **Verdetto FCC/CE Onesto (`ApplyPolicy`):** Dopo l'invio dei frame viene letto il codice regione; `VERIFIED` solo se il readback conferma una regione FCC-style (AU/NZ/US/USA/CA) o CE (inclusi GB/UK), altrimenti `SENT`/`MISMATCH`/`FAILED`. Rimossi i claim non verificabili su dBm/potenza massima.
+- **Ripristino Regione CE:** Nuovo pulsante e profilo `ce_restore.json` (singolo frame di reset); ferma prima Auto FCC e azzera la selezione, così un tick in background non riapplica FCC.
+- **Grafica e Diagnostica:** La diagnostica FCC esegue un round con finestra ACK da 400 ms, registra l'esito per frame, le versioni firmware (formato DJI `AA.BB.CCDD`) e genera un report mascherato copiabile. Aggiunto controllo read-only del link 4G (`WlmProbe`: SDR/transitorio/HYBRID).
+- **Keepalive Più Robusto:** Lease hardware silenziosi per i tick in background (la UI non lampeggia "busy"), attesa breve per le azioni utente, wake lock parziale rinnovato, stop tramite `stopService()`, avvio foreground fail-closed; un cambio FCC manuale riuscito avvia la modalità Auto FCC selezionata (default periodico 10 s se nessuna è selezionata).
+- **Updater Rafforzato:** Controllo dimensione/checksum SHA-256/firma ZIP, messaggi d'errore dettagliati (rate limit, rete, TLS, timeout), preferenza per `app-release.apk`, download prima del permesso di installazione, guardia contro APK obsoleti e parsing versioni con `V` maiuscola/suffissi; mantenuti endpoint e canali custom della fork.
+- **Trasporto e Parsing:** `sendFramesDetailed` con classificazione ACK per frame, scansione delle risposte tra telemetria mista (`findResponse`), `readRegion`, `SerialParser` robusto contro byte di checksum, gestione errori di trasporto/connect non-`IOException`.
+- **Stabilità e CI:** `runOnIO` con `CoroutineStart.ATOMIC` per non perdere il rilascio del lock in caso di cancellazione; CI con permessi minimi e controllo che il tag `v*` corrisponda a `versionName`/`APP_VERSION` e che i secret di firma siano presenti.
+
+## 1.5.88 - 2026-10-04
 
 - **Fix Permesso Vibrazione & Pulizia SDK:** Aggiunto il permesso `<uses-permission android:name="android.permission.VIBRATE" />` per correggere il lint error fatale ed eliminati i controlli di versione SDK obsoleti (< API 23/26) per target nativo Android 10+ (DJI RC 2 / RC Pro).
 - **Verifica Aggiornamenti Semantica & UI Badge:** La verifica aggiornamenti utilizza ora un confronto semantico rigoroso (`isNewerThan`) senza falsi avvisi di downgrade in caso di build locali o canali stabili; corretto il colore del badge di stato in `UpdateScreen`.

@@ -184,6 +184,7 @@ fun FccScreen(
         onProbeSerial = { viewModel.probeSerial() },
         onSetManualSerial = { serial -> viewModel.setManualSerial(serial) },
         onEnableFcc = { viewModel.enableFcc() },
+        onDisableFcc = { viewModel.disableFcc() },
         onSetAutoFccMode = { mode, enabled -> viewModel.setAutoFccMode(mode, enabled) },
         onRequestAccessibility = onRequestAccessibility,
         onRequestOverlay = onRequestOverlay,
@@ -204,6 +205,7 @@ fun FccScreen(
     onProbeSerial: () -> Unit,
     onSetManualSerial: (String) -> Unit,
     onEnableFcc: () -> Unit,
+    onDisableFcc: () -> Unit = {},
     onSetAutoFccMode: (AutoFccMode, Boolean) -> Unit,
     onRequestAccessibility: () -> Unit,
     onRequestOverlay: (Boolean) -> Unit,
@@ -218,6 +220,7 @@ fun FccScreen(
         onProbeSerial = onProbeSerial,
         onSetManualSerial = onSetManualSerial,
         onEnableFcc = onEnableFcc,
+        onDisableFcc = onDisableFcc,
         onSetAutoFccMode = onSetAutoFccMode,
         onRequestAccessibility = onRequestAccessibility,
         onRequestOverlay = onRequestOverlay,
@@ -245,6 +248,7 @@ fun FccScreenContent(
     onLaunchDjiFly: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onDisableFcc: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -295,7 +299,8 @@ fun FccScreenContent(
         // 5. FCC Power Ring & Status Action Card
         FccPowerControlCard(
             state = state,
-            onEnableFcc = onEnableFcc
+            onEnableFcc = onEnableFcc,
+            onDisableFcc = onDisableFcc
         )
 
         Spacer(Modifier.height(SectionSpacing))
@@ -449,9 +454,24 @@ private fun FccUpdateAlertCard(
 private fun FccPowerControlCard(
     state: AppState,
     onEnableFcc: () -> Unit,
+    onDisableFcc: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cardBorder = if (state.isFccEnabled) StatusGreen.copy(alpha = 0.5f) else BrandOrange.copy(alpha = 0.35f)
+    val badgeTitle = when (state.fccOutcome) {
+        "verified" -> "FCC VERIFIED"
+        "sent" -> "FCC FRAMES SENT"
+        "mismatch" -> "FCC NOT CONFIRMED"
+        "failed" -> "FCC APPLY FAILED"
+        else -> if (state.isFccEnabled) "FCC REQUEST SENT" else "CE / STANDARD"
+    }
+    val badgeDetail = when (state.fccOutcome) {
+        "verified" -> state.fccDetail.ifEmpty { "Region readback matches the requested FCC descriptor" }
+        "sent" -> state.fccDetail.ifEmpty { "All frames written; region readback not confirmed" }
+        "mismatch" -> state.fccDetail.ifEmpty { "Frames written, but the readback still shows another region" }
+        "failed" -> state.fccDetail.ifEmpty { "No frame could be written" }
+        else -> if (state.isFccEnabled) "Verify RF mode in DJI Fly" else "Factory region or not applied yet"
+    }
 
     GlowCard(
         borderColor = cardBorder,
@@ -471,11 +491,11 @@ private fun FccPowerControlCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // Mode Status Badge ("FCC UNLOCKED" / "CE STANDARD")
+        // Mode Status Badge (honest ApplyPolicy verdict)
         ModeBadge(
             isFccEnabled = state.isFccEnabled,
-            badgeTitle = if (state.isFccEnabled) "FCC UNLOCKED" else "CE STANDARD",
-            detail = if (state.isFccEnabled) "Maximum power unlocked (27-30 dBm)" else "CE regulatory limited power (20 dBm)"
+            badgeTitle = badgeTitle,
+            detail = badgeDetail
         )
 
         Spacer(Modifier.height(10.dp))
@@ -517,6 +537,18 @@ private fun FccPowerControlCard(
             enabled = !state.isHardwareBusy && !state.isBusy,
             icon = Icons.Default.Bolt,
             onClick = onEnableFcc,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        GlowButton(
+            text = "RESTORE CE REGION (FACTORY DEFAULT)",
+            color = BrandCyan,
+            filled = false,
+            size = GlowButtonSize.LARGE,
+            enabled = !state.isHardwareBusy && !state.isBusy,
+            onClick = onDisableFcc,
             modifier = Modifier.fillMaxWidth()
         )
     }
@@ -851,7 +883,7 @@ fun FccScreenPreviewDisabledCE() {
                 aircraftModelCode = "WM162",
                 aircraftSerial = "1581F4X987654321",
                 isFccEnabled = false,
-                message = "Factory CE state (20 dBm)"
+                message = "Factory CE state"
             ),
             onConnectClick = {},
             onProbeSerial = {},

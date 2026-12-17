@@ -1,13 +1,13 @@
 package com.freefcc.app
 
-import kotlinx.coroutines.flow.first
-
 import android.app.Service
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.PowerManager
 import android.provider.Settings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 enum class AutoFccMode(val wireValue: String) {
@@ -81,6 +82,8 @@ class FccKeepaliveService : Service() {
         internal const val PERIODIC_INTERVAL_MS = 10_000L
         internal const val HOME_POINT_DEBOUNCE_MS = 30_000L
         private const val APPLY_CONNECT_RETRY_DELAY_MS = 5_000L
+        private const val WAKE_TAG = "FreeFCC:keepalive"
+        private const val WAKE_LOCK_TIMEOUT_MS = 60 * 1000L
         private const val PREFS_NAME = "freefcc"
         private const val PREF_KEEPALIVE = "keepalive_running"
         private val requestGate = AutoFccRequestGate()
@@ -183,10 +186,12 @@ class FccKeepaliveService : Service() {
             if (clearSelection) AutoFccSelection.save(context, null)
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_KEEPALIVE, false).apply()
-            val intent = Intent(context, FccKeepaliveService::class.java).apply {
-                action = ACTION_STOP
-            }
-            runCatching { context.startService(intent) }
+            // stopService, not startForegroundService(ACTION_STOP): the latter
+            // obliges the service to call startForeground() within seconds,
+            // which the stop path never does, and Android 8+ then kills the
+            // app with ForegroundServiceDidNotStartInTimeException. onDestroy
+            // cancels the worker, clears the gate and releases the wake lock.
+            runCatching { context.stopService(Intent(context, FccKeepaliveService::class.java)) }
         }
 
         /** Clears an obsolete in-flight marker without starting the service. */
@@ -217,6 +222,7 @@ class FccKeepaliveService : Service() {
     private var keepaliveJob: Job? = null
     @Volatile private var latestStartId: Int = 0
     @Volatile private var destroyed = false
+    private var wakeLock: PowerManager.WakeLock? = null
     private val transport = DumlTransport()
 
     /** Loaded once for fail-fast validation; apply builds a fresh profile after detection. */
@@ -234,15 +240,55 @@ class FccKeepaliveService : Service() {
         // Only an explicit ACTION_START has a foreground-service start contract.
         // Null-intent restarts fail closed below and never resurrect Auto FCC.
         if (requiresImmediateForeground(intent?.action)) {
-            startForeground(
-                NOTIFICATION_ID,
-                AppForegroundNotification.create(this)
-            )
+            try {
+                startForeground(
+                    NOTIFICATION_ID,
+                    AppForegroundNotification.create(this)
+                )
+            } catch (e: Exception) {
+                // startForegroundService() that stops without ever calling
+                // startForeground() crashes the app on Android 8+; clear the
+                // request cleanly instead of leaving a stale foreground obligation.
+                synchronized(Companion) {
+                    requestGate.cancel()
+                    keepaliveJob?.cancel()
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().putBoolean(PREF_KEEPALIVE, false).apply()
+                    FccRuntime.tracker.serviceFailed(e.message ?: "foreground promotion failed")
+                    releaseWakeLock()
+                    stopSelfResult(startId)
+                }
+                return START_NOT_STICKY
+            }
         }
         return synchronized(Companion) {
             latestStartId = maxOf(latestStartId, startId)
             onStartCommandLocked(intent, startId)
         }
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            val lock = wakeLock ?: pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                WAKE_TAG
+            ).apply { setReferenceCounted(false) }.also { wakeLock = it }
+            // Renew the timeout on every call so a live service does not
+            // silently lose the lock after the first minute.
+            lock.acquire(WAKE_LOCK_TIMEOUT_MS)
+        } catch (_: Exception) {
+            // Missing permission or vendor PowerManager restrictions must not
+            // take down the keepalive loop.
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
     }
 
     /** Runs under the same companion lock as start()/stop(). */
@@ -253,6 +299,7 @@ class FccKeepaliveService : Service() {
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_KEEPALIVE, false).apply()
             FccRuntime.tracker.serviceStopped()
+            releaseWakeLock()
             stopForeground(STOP_FOREGROUND_DETACH)
             stopSelfResult(startId)
             return START_NOT_STICKY
@@ -270,6 +317,7 @@ class FccKeepaliveService : Service() {
                     return START_NOT_STICKY
                 }
                 keepaliveJob?.cancel()
+                releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_DETACH)
                 FccRuntime.tracker.serviceStopped()
                 stopSelfResult(startId)
@@ -296,6 +344,7 @@ class FccKeepaliveService : Service() {
                         keepaliveJob?.cancel()
                         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .edit().putBoolean(PREF_KEEPALIVE, false).apply()
+                        releaseWakeLock()
                         stopForeground(STOP_FOREGROUND_DETACH)
                         FccRuntime.tracker.serviceStopped()
                         stopSelfResult(startId)
@@ -307,12 +356,14 @@ class FccKeepaliveService : Service() {
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().putBoolean(PREF_KEEPALIVE, false).apply()
                     FccRuntime.tracker.serviceStopped()
+                    releaseWakeLock()
                     stopForeground(STOP_FOREGROUND_DETACH)
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
                 if (requestGate.currentGeneration() == null) {
                     FccRuntime.tracker.serviceStopped()
+                    releaseWakeLock()
                     stopForeground(STOP_FOREGROUND_DETACH)
                     stopSelfResult(startId)
                     return START_NOT_STICKY
@@ -324,10 +375,12 @@ class FccKeepaliveService : Service() {
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().putBoolean(PREF_KEEPALIVE, false).apply()
                     FccRuntime.tracker.serviceFailed("FCC profile unavailable")
+                    releaseWakeLock()
                     stopForeground(STOP_FOREGROUND_DETACH)
                     stopSelfResult(startId)
                     return START_NOT_STICKY
                 }
+                acquireWakeLock()
                 startKeepaliveLoop(startId)
             }
         }
@@ -342,98 +395,110 @@ class FccKeepaliveService : Service() {
 
         val worker = scope.launch(start = CoroutineStart.LAZY) {
             if (cachedBootstrapProfile == null) return@launch
-            FccRuntime.tracker.serviceRunning()
-            val bootstrapProfile = try {
-                Profiles.load(this@FccKeepaliveService, "fcc.json")
-            } catch (e: Exception) {
-                finishAutoRun(generation, false, "FCC profile unavailable: ${e.message}")
-                return@launch
-            }
+            try {
+                FccRuntime.tracker.serviceRunning()
+                val bootstrapProfile = try {
+                    Profiles.load(this@FccKeepaliveService, "fcc.json")
+                } catch (e: Exception) {
+                    finishAutoRun(generation, false, "FCC profile unavailable: ${e.message}")
+                    return@launch
+                }
 
-            if (mode == AutoFccMode.HOME_POINT_TEXT) {
-                FccViewModel.logServiceEvent(
-                    "DJI FLY TEXT FCC: armed continuously; waiting for Home Point events"
-                )
-                while (requestGate.isCurrent(generation)) {
-                    var homePointObservedAtMs: Long? = null
-                    while (requestGate.isCurrent(generation) && homePointObservedAtMs == null) {
-                        val detectedGeneration = homePointDetections.receive()
-                        if (detectedGeneration == generation) {
-                            homePointObservedAtMs = System.currentTimeMillis()
-                        }
-                    }
-                    if (!requestGate.isCurrent(generation)) return@launch
-
-                    val pinnedPort = awaitControllerPort(generation) ?: return@launch
+                if (mode == AutoFccMode.HOME_POINT_TEXT) {
                     FccViewModel.logServiceEvent(
-                        "DJI FLY TEXT FCC: Home Point detected; applying full profile"
+                        "DJI FLY TEXT FCC: armed continuously; waiting for Home Point events"
                     )
-                    ensureCountryRegion(generation, pinnedPort)?.let { result ->
-                        logCountryRegionResult("DJI FLY TEXT FCC", result)
-                    }
-                    val report = applyWithPreWriteRetry(
-                        profile = bootstrapProfile,
-                        generation = generation,
-                        pinnedPort = pinnedPort,
-                        label = "DJI FLY TEXT FCC",
-                        homePointObservedAtMs = homePointObservedAtMs
-                    ) ?: return@launch
-                    when (report.result) {
-                        BootstrapApplyResult.SUCCESS -> {
-                            FccViewModel.logServiceEvent(
-                                "DJI FLY TEXT FCC: apply complete; re-armed for the next flight session"
-                            )
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                android.widget.Toast.makeText(
-                                    this@FccKeepaliveService,
-                                    "⚡ FCC applied successfully at Home Point!",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
+                    while (requestGate.isCurrent(generation)) {
+                        var homePointObservedAtMs: Long? = null
+                        while (requestGate.isCurrent(generation) && homePointObservedAtMs == null) {
+                            val detectedGeneration = homePointDetections.receive()
+                            if (detectedGeneration == generation) {
+                                homePointObservedAtMs = System.currentTimeMillis()
                             }
                         }
-                        BootstrapApplyResult.CANCELLED -> return@launch
-                        else -> FccViewModel.logServiceEvent(
-                            "DJI FLY TEXT FCC: apply failed; waiting for the next Home Point event"
+                        if (!requestGate.isCurrent(generation)) return@launch
+
+                        val pinnedPort = awaitControllerPort(generation) ?: return@launch
+                        acquireWakeLock()
+                        FccViewModel.logServiceEvent(
+                            "DJI FLY TEXT FCC: Home Point detected; applying full profile"
                         )
+                        ensureCountryRegion(generation, pinnedPort)?.let { result ->
+                            logCountryRegionResult("DJI FLY TEXT FCC", result)
+                        }
+                        val report = applyWithPreWriteRetry(
+                            profile = bootstrapProfile,
+                            generation = generation,
+                            pinnedPort = pinnedPort,
+                            label = "DJI FLY TEXT FCC",
+                            homePointObservedAtMs = homePointObservedAtMs
+                        ) ?: return@launch
+                        when (report.result) {
+                            BootstrapApplyResult.SUCCESS -> {
+                                FccViewModel.logServiceEvent(
+                                    "DJI FLY TEXT FCC: apply complete; re-armed for the next flight session"
+                                )
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    android.widget.Toast.makeText(
+                                        this@FccKeepaliveService,
+                                        "⚡ FCC applied successfully at Home Point!",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                            BootstrapApplyResult.CANCELLED -> return@launch
+                            else -> FccViewModel.logServiceEvent(
+                                "DJI FLY TEXT FCC: apply failed; waiting for the next Home Point event"
+                            )
+                        }
                     }
+                    return@launch
                 }
-                return@launch
-            }
 
-            FccViewModel.logServiceEvent(
-                "PERIODIC FCC: sending the profile (two rounds) every 10s, no readback"
-            )
-            val pinnedPort = awaitControllerPort(generation) ?: return@launch
-            // Periodic mode is send-only: the 07:30 country write goes out as
-            // its own session, then the clean FCC profile runs two rounds (the
-            // same burst Home Point applies to engage 5.8). No country readback.
-            val periodicProfile = bootstrapProfile
-            sendCountryWrite(generation, pinnedPort)
-            val bootstrapReport = applyWithPreWriteRetry(
-                profile = periodicProfile,
-                generation = generation,
-                pinnedPort = pinnedPort,
-                label = "PERIODIC FCC bootstrap",
-                homePointObservedAtMs = null
-            ) ?: return@launch
-            if (bootstrapReport.result != BootstrapApplyResult.SUCCESS) {
-                finishAutoRun(generation, false, "PERIODIC FCC bootstrap failed")
-                return@launch
-            }
-
-            while (requestGate.isCurrent(generation)) {
-                delay(PERIODIC_INTERVAL_MS)
-                if (!requestGate.isCurrent(generation)) return@launch
+                FccViewModel.logServiceEvent(
+                    "PERIODIC FCC: sending the profile (two rounds) every 10s, no readback"
+                )
+                val pinnedPort = awaitControllerPort(generation) ?: return@launch
+                acquireWakeLock()
+                // Periodic mode is send-only: the 07:30 country write goes out as
+                // its own session, then the clean FCC profile runs two rounds (the
+                // same burst Home Point applies to engage 5.8). No country readback.
+                val periodicProfile = bootstrapProfile
                 sendCountryWrite(generation, pinnedPort)
-                if (!requestGate.isCurrent(generation)) return@launch
-                val report = applyProfileOnce(
+                val bootstrapReport = applyWithPreWriteRetry(
                     profile = periodicProfile,
                     generation = generation,
                     pinnedPort = pinnedPort,
-                    label = "PERIODIC FCC re-apply",
+                    label = "PERIODIC FCC bootstrap",
                     homePointObservedAtMs = null
+                ) ?: return@launch
+                if (bootstrapReport.result != BootstrapApplyResult.SUCCESS) {
+                    finishAutoRun(generation, false, "PERIODIC FCC bootstrap failed")
+                    return@launch
+                }
+
+                while (requestGate.isCurrent(generation)) {
+                    delay(PERIODIC_INTERVAL_MS)
+                    if (!requestGate.isCurrent(generation)) return@launch
+                    acquireWakeLock()
+                    sendCountryWrite(generation, pinnedPort)
+                    if (!requestGate.isCurrent(generation)) return@launch
+                    val report = applyProfileOnce(
+                        profile = periodicProfile,
+                        generation = generation,
+                        pinnedPort = pinnedPort,
+                        label = "PERIODIC FCC re-apply",
+                        homePointObservedAtMs = null
+                    )
+                    if (report.result == BootstrapApplyResult.CANCELLED) return@launch
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                FccViewModel.logServiceEvent(
+                    "AUTO FCC error: ${e.javaClass.simpleName}: ${e.message}"
                 )
-                if (report.result == BootstrapApplyResult.CANCELLED) return@launch
+                finishAutoRun(generation, false, e.message ?: "Auto FCC failed")
             }
         }
         keepaliveJob = worker
@@ -455,9 +520,9 @@ class FccKeepaliveService : Service() {
     private suspend fun awaitControllerPort(generation: Long): Int? {
         FccRuntime.tracker.state.value.controllerPort?.let { return it }
         while (requestGate.isCurrent(generation)) {
-            val hardwareLease = HardwareLock.tryBegin()
+            val hardwareLease = HardwareLock.tryBegin(silent = true)
             if (hardwareLease == null) {
-                HardwareLock.busy.first { !it }
+                delay(50)
                 continue
             }
             val connected = try {
@@ -486,9 +551,9 @@ class FccKeepaliveService : Service() {
         var hardwareLease: HardwareLock.Lease? = null
         var sessionLease: DumlPortSessionLock.Lease? = null
         while (requestGate.isCurrent(generation) && sessionLease == null) {
-            hardwareLease = HardwareLock.tryBegin()
+            hardwareLease = HardwareLock.tryBegin(silent = true)
             if (hardwareLease == null) {
-                HardwareLock.busy.first { !it }
+                delay(50)
                 continue
             }
             sessionLease = DumlPortSessionLock.tryBegin(pinnedPort)
@@ -553,9 +618,9 @@ class FccKeepaliveService : Service() {
         var hardwareLease: HardwareLock.Lease? = null
         var sessionLease: DumlPortSessionLock.Lease? = null
         while (requestGate.isCurrent(generation) && sessionLease == null) {
-            hardwareLease = HardwareLock.tryBegin()
+            hardwareLease = HardwareLock.tryBegin(silent = true)
             if (hardwareLease == null) {
-                HardwareLock.busy.first { !it }
+                delay(50)
                 continue
             }
             sessionLease = DumlPortSessionLock.tryBegin(pinnedPort)
@@ -634,9 +699,9 @@ class FccKeepaliveService : Service() {
         var hardwareLease: HardwareLock.Lease? = null
         var sessionLease: DumlPortSessionLock.Lease? = null
         while (requestGate.isCurrent(generation) && sessionLease == null) {
-            hardwareLease = HardwareLock.tryBegin()
+            hardwareLease = HardwareLock.tryBegin(silent = true)
             if (hardwareLease == null) {
-                delay(200)
+                delay(50)
                 continue
             }
             sessionLease = DumlPortSessionLock.tryBegin(pinnedPort)
@@ -669,6 +734,7 @@ class FccKeepaliveService : Service() {
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_KEEPALIVE, false).apply()
             stopForeground(STOP_FOREGROUND_DETACH)
+            releaseWakeLock()
             if (success) FccRuntime.tracker.serviceStopped()
             else FccRuntime.tracker.serviceFailed(error)
             stopSelfResult(latestStartId)
@@ -743,6 +809,7 @@ class FccKeepaliveService : Service() {
         destroyed = true
         keepaliveJob?.cancel()
         scope.cancel()
+        releaseWakeLock()
         if (FccRuntime.tracker.state.value.keepaliveStatus != KeepaliveRuntimeStatus.FAILED) {
             FccRuntime.tracker.serviceStopped()
         }

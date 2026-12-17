@@ -54,13 +54,16 @@ A free, hardened, and open-source Android app that unlocks FCC mode (5.8 GHz & 2
 | Feature | Description |
 |---------|-------------|
 | **FCC Unlock** | Switches the radio from CE to FCC mode for higher power and more channels (dual-band 2.4 GHz & 5.8 GHz) |
+| **Restore CE Region** | Stops Auto FCC and sends the factory CE-reset frame; honest verdict (verified only when the readback confirms it) |
+| **FCC Diagnostic** | One-round per-frame ACK capture, firmware versions and a masked, copyable report for bug reports |
+| **4G Link Mode Check** | Read-only WLM probe reporting SDR / transitional / HYBRID without writing to the radio |
 | **Auto FCC (Home Point)** | Event-driven mode that re-applies FCC automatically whenever DJI Fly sets a new Home Point |
 | **Auto FCC (10s Periodic)** | Low-overhead send-only keepalive that pushes FCC frames every 10 seconds without continuous readback |
 | **4G Activation** | Sends targeted 4G service mode frames to the aircraft (`0x51:0x1A`, experimental) |
 | **GPS & LED Control** | Direct toggle and verification of aircraft auxiliary LEDs and master GPS parameters |
 | **Device Info & Telemetry** | Displays detected aircraft model name/code, controller code, and factory serial number |
 | **In-Flight Floating Overlay** | Interactive, draggable on-screen pill over DJI Fly showing real-time FCC status and one-tap re-triggering |
-| **In-App Auto-Updater** | Automatically checks for updates and installs the latest APK directly from GitHub Releases |
+| **In-App Auto-Updater** | Checks GitHub Releases, verifies SHA-256/size/APK integrity and installs the update; keeps custom channels and endpoints |
 | **LAN Diagnostic API** | Optional local Wi-Fi HTTP bridge for live logs, diagnostics, and DUML inspection |
 | **100% Free & Telemetry-Free** | No ads, no tracking, no paid activations, and fully open-source |
 
@@ -97,9 +100,13 @@ No PC is required—installation is done directly on the controller via a microS
    - **Auto FCC — Home Point (Recommended):** Automatically applies FCC upon Home Point match. Enable *FreeFCC Custom Home Point Test* in Accessibility Settings when prompted.
    - **Auto FCC — every 10 sec:** Pushes FCC frames periodically in background via send-only bursts.
    - **Floating Action Button:** Enable the on-screen overlay widget to see live FCC status and trigger one-tap re-applies directly over DJI Fly.
-   - **Send FCC Request:** One-shot manual trigger.
+   - **Send FCC Request:** One-shot manual trigger. After a successful switch the selected Auto FCC mode is started automatically (periodic 10 s if none is selected) because FCC only sticks while the region hold keeps being re-applied.
+   - **Restore CE Region:** Stops Auto FCC first, then sends the factory-default reset frame; if DJI Fly still shows FCC, restart the aircraft and controller.
+   - **FCC Diagnostic:** Read-only firmware version queries plus one diagnostic round of FCC frames with per-frame ACK results, saved as a masked, copyable report.
 3. Tap **Open DJI Fly** to launch the flight app.
 4. Enjoy extended range and higher transmission power with the floating status pill on screen.
+
+> **Honest verdicts:** "FCC VERIFIED" only appears when the controller/radio readback confirms an FCC-style region (AU/NZ/US/USA/CA). "FCC FRAMES SENT" means every frame was written but the region could not be read back — verify RF mode in DJI Fly. A readback from another region is reported as not confirmed. The app cannot measure RF power in dBm.
 
 ---
 

@@ -75,6 +75,7 @@ fun ModemScreen(
         onProbeSerial = { viewModel.probeSerial() },
         onSetManualSerial = { serial -> viewModel.setManualSerial(serial) },
         onProbe4gEndpoint = { viewModel.probe4gEndpoint() },
+        onCheck4gLink = { viewModel.check4gLink() },
         onSend4gActivationFrames = { viewModel.send4gActivationFrames() },
         modifier = modifier
     )
@@ -90,6 +91,7 @@ fun ModemScreen(
     onProbeSerial: () -> Unit,
     onSetManualSerial: (String) -> Unit,
     onProbe4gEndpoint: () -> Unit,
+    onCheck4gLink: () -> Unit = {},
     onSend4gActivationFrames: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,6 +101,7 @@ fun ModemScreen(
         onProbeSerial = onProbeSerial,
         onSetManualSerial = onSetManualSerial,
         onProbe4gEndpoint = onProbe4gEndpoint,
+        onCheck4gLink = onCheck4gLink,
         onSend4gActivationFrames = onSend4gActivationFrames,
         modifier = modifier
     )
@@ -116,6 +119,7 @@ fun ModemScreenContent(
     onSetManualSerial: (String) -> Unit,
     onProbe4gEndpoint: () -> Unit,
     onSend4gActivationFrames: () -> Unit,
+    onCheck4gLink: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -158,7 +162,15 @@ fun ModemScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 5. 4G Activation & Progress Control Card
+        // 5. Read-only 4G link-mode check (WlmProbe)
+        FourGLinkModeCard(
+            state = state,
+            onCheck4gLink = onCheck4gLink
+        )
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 6. 4G Activation & Progress Control Card
         FourGActivationCard(
             state = state,
             onSend4gActivationFrames = onSend4gActivationFrames
@@ -264,6 +276,74 @@ private fun FourGEndpointProbeCard(
             isLoading = state.is4gBusy,
             enabled = !state.isHardwareBusy && !state.is4gBusy,
             onClick = onProbe4gEndpoint,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun FourGLinkModeCard(
+    state: AppState,
+    onCheck4gLink: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val linkColor = when {
+        state.fourGLinkMode.contains("HYBRID", ignoreCase = true) -> StatusGreen
+        state.fourGLinkMode.contains("SDR", ignoreCase = true) -> Amber
+        else -> TextMuted
+    }
+
+    GlowCard(
+        borderColor = BrandCyan.copy(alpha = 0.3f),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.SettingsInputAntenna,
+                    contentDescription = null,
+                    tint = BrandCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "4G LINK MODE (READ-ONLY)",
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp
+                )
+            }
+            StatusBadge(
+                text = state.fourGLinkMode.ifEmpty { "NOT CHECKED" },
+                color = linkColor
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            text = "Reads the radio's actual wireless-link mode (SDR / transitional / HYBRID) without writing anything. Turn on Enhanced Transmission (4G) in DJI Fly.",
+            color = TextSecondary,
+            fontSize = 11.sp,
+            lineHeight = 15.sp
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        GlowButton(
+            text = "CHECK 4G LINK MODE",
+            color = BrandCyan,
+            filled = false,
+            size = GlowButtonSize.DEFAULT,
+            icon = Icons.Default.Search,
+            isLoading = state.is4gBusy,
+            enabled = !state.isHardwareBusy && !state.is4gBusy,
+            onClick = onCheck4gLink,
             modifier = Modifier.fillMaxWidth()
         )
     }

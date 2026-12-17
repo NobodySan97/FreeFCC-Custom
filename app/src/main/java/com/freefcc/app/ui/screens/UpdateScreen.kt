@@ -143,7 +143,11 @@ fun UpdateScreenContent(
                     Spacer(Modifier.height(8.dp))
                     Text("Unable to check for updates", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
-                    Text("Make sure you are connected to Wi-Fi and try again.", color = TextSecondary, fontSize = 12.sp)
+                    Text(
+                        state.updateError.ifEmpty { "Make sure you are connected to Wi-Fi and try again." },
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
                     Spacer(Modifier.height(12.dp))
                     GlowButton(
                         text = "RETRY NOW",
@@ -322,6 +326,15 @@ fun UpdateScreenContent(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                }
+                if (state.updateError.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        state.updateError,
+                        color = StatusRed,
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
             }

@@ -40,7 +40,15 @@ class FccProfileAssetSafetyTest {
 
     @Test
     fun unsupportedLegacyProfilesAreNotPackaged() {
-        assertFalse(File(profilesDir, "ce_restore.json").exists())
+        // fcc_keepalive.json is a reference-only profile: the fork's keepalive
+        // sends the full fcc.json after a region check, never that old asset.
         assertFalse(File(profilesDir, "fcc_keepalive.json").exists())
+    }
+
+    @Test
+    fun ceRestoreProfileIsPackaged() {
+        // Re-added for the CE restore button; single reset frame is pinned in
+        // RegionParseTest.
+        assertTrue(File(profilesDir, "ce_restore.json").exists())
     }
 }

@@ -370,12 +370,20 @@ class FloatingButtonService : Service() {
     private var lastVibratedCountry: String? = null
 
     private fun applyRegion(country: String) {
+        if (country == "DE") {
+            // Restoring CE must stop Auto FCC first, otherwise the next
+            // background tick re-applies FCC right after the restore.
+            AutoFccSelection.save(this, null)
+            FccKeepaliveService.stop(this)
+            AppForegroundService.refresh(this)
+            mainHandler.post { updateStatusDisplay() }
+        }
         scope.launch {
             val transport = DumlTransport()
             val port = FccRuntime.tracker.state.value.controllerPort
                 ?: transport.getDetectedPort().takeIf { it > 0 }
                 ?: DumlTransport.PORT
-            val hardwareLease = HardwareLock.tryBegin() ?: return@launch
+            val hardwareLease = HardwareLock.tryBeginWithin(2_500) ?: return@launch
             val sessionLease = DumlPortSessionLock.tryBegin(port)
             if (sessionLease == null) {
                 hardwareLease.close()
@@ -405,7 +413,7 @@ class FloatingButtonService : Service() {
             val port = FccRuntime.tracker.state.value.controllerPort
                 ?: transport.getDetectedPort().takeIf { it > 0 }
                 ?: DumlTransport.PORT
-            val hardwareLease = HardwareLock.tryBegin() ?: return@launch
+            val hardwareLease = HardwareLock.tryBeginWithin(2_500, silent = true) ?: return@launch
             val sessionLease = DumlPortSessionLock.tryBegin(port)
             if (sessionLease == null) {
                 hardwareLease.close()

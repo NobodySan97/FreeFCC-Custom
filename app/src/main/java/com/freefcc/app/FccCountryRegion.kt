@@ -173,18 +173,12 @@ internal object FccCountryRegion {
         exchange: (frame: ByteArray, readWindowMs: Int) -> DumlRawExchange
     ): DumlRawExchange = exchange(buildReadFrame(), READ_WINDOW_MS)
 
-    internal fun parseReadback(payload: ByteArray?): String? {
-        if (payload == null) return null
-        val offset = when {
-            payload.size >= 3 && payload[0] == 0.toByte() -> 1
-            payload.size >= 2 -> 0
-            else -> return null
-        }
-        val first = payload[offset].toInt() and 0xFF
-        val second = payload[offset + 1].toInt() and 0xFF
-        if (first !in 'A'.code..'Z'.code || second !in 'A'.code..'Z'.code) return null
-        return byteArrayOf(first.toByte(), second.toByte())
-            .toString(Charsets.US_ASCII)
-            .uppercase(Locale.US)
-    }
+    /**
+     * Parses a strict validated readback payload into a region code using the
+     * same supported-region table as [ApplyPolicy]. Legacy two-letter replies
+     * (`00 'A' 'U' 00`, raw `'R' 'U'`) still resolve to AU / RU, while unknown
+     * letter runs are rejected instead of guessed at.
+     */
+    internal fun parseReadback(payload: ByteArray?): String? =
+        ApplyPolicy.parseRegionCode(payload)
 }

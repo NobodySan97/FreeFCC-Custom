@@ -86,6 +86,7 @@ fun DiagnosticsScreen(
         onRefreshGpsState = { viewModel.refreshGpsState() },
         onSetLed = { on -> viewModel.setLed(on) },
         onRefreshLedState = { viewModel.refreshLedState() },
+        onRunFccDiagnostic = { viewModel.runFccDiagnostic() },
         modifier = modifier
     )
 }
@@ -99,6 +100,7 @@ fun DiagnosticsScreenContent(
     onRefreshGpsState: () -> Unit,
     onSetLed: (Boolean) -> Unit,
     onRefreshLedState: () -> Unit,
+    onRunFccDiagnostic: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isLogsCleared by remember { mutableStateOf(false) }
@@ -234,7 +236,116 @@ fun DiagnosticsScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 4. GPS Diagnostic Panel
+        // 4. FCC Diagnostic Panel
+        GlowCard(borderColor = BrandOrange.copy(alpha = 0.35f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Default.Refresh,
+                    null,
+                    tint = BrandOrange,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "FCC Diagnostic",
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (state.isRunningDiagnostic) {
+                    CircularProgressIndicator(color = BrandOrange, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Sends one round of the FCC profile with a 400 ms ACK window and records each frame's result, region readback and controller/aircraft firmware versions. It does not update the app's FCC switch, but the frames can change the radio's region.",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+
+            if (state.aircraftFirmware.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                InfoRow("Aircraft Firmware", state.aircraftFirmware, valueColor = BrandCyan)
+            }
+            if (state.lastAckSummary.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                InfoRow("Last ACK Summary", state.lastAckSummary)
+            }
+            if (state.fccOutcome.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                InfoRow(
+                    "Last Apply Verdict",
+                    buildString {
+                        append(state.fccOutcome.uppercase())
+                        if (state.fccDetail.isNotEmpty()) append(" - ${state.fccDetail}")
+                        if (state.regionReadback.isNotEmpty()) append(" (readback ${state.regionReadback})")
+                    }
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = onRunFccDiagnostic,
+                enabled = !state.isRunningDiagnostic && !state.isHardwareBusy,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandOrange)
+            ) {
+                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (state.isRunningDiagnostic) "RUNNING FCC DIAGNOSTIC..." else "RUN FCC DIAGNOSTIC",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (state.diagnosticReport.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Diagnostic Report (copy for a bug report)",
+                        color = BrandCyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = { clipboardManager.setText(AnnotatedString(state.diagnosticReport)) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, "Copy diagnostic report", tint = BrandCyan, modifier = Modifier.size(16.dp))
+                    }
+                }
+                Surface(
+                    color = Color(0xFF0F141C),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        state.diagnosticReport,
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 5. GPS Diagnostic Panel
         GlowCard(borderColor = DarkBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
