@@ -55,9 +55,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freefcc.app.AppState
 import com.freefcc.app.AutoFccMode
+import com.freefcc.app.FCC_FRAMES_SENT_UNVERIFIED
 import com.freefcc.app.FccKeepaliveService
 import com.freefcc.app.FccViewModel
 import com.freefcc.app.UpdateInfo
+import com.freefcc.app.fccUiPresentation
 import com.freefcc.app.ui.components.AutoModeToggle
 import com.freefcc.app.ui.components.ConnectionStateHeader
 import com.freefcc.app.ui.components.DroneSerialCard
@@ -458,19 +460,20 @@ private fun FccPowerControlCard(
     modifier: Modifier = Modifier
 ) {
     val cardBorder = if (state.isFccEnabled) StatusGreen.copy(alpha = 0.5f) else BrandOrange.copy(alpha = 0.35f)
+    val presentation = fccUiPresentation(writeEvidence = state.isFccEnabled)
     val badgeTitle = when (state.fccOutcome) {
-        "verified" -> "FCC VERIFIED"
+        "verified" -> "FCC REGION VERIFIED"
         "sent" -> "FCC FRAMES SENT"
         "mismatch" -> "FCC NOT CONFIRMED"
         "failed" -> "FCC APPLY FAILED"
-        else -> if (state.isFccEnabled) "FCC REQUEST SENT" else "CE / STANDARD"
+        else -> presentation.badgeTitle
     }
     val badgeDetail = when (state.fccOutcome) {
         "verified" -> state.fccDetail.ifEmpty { "Region readback matches the requested FCC descriptor" }
-        "sent" -> state.fccDetail.ifEmpty { "All frames written; region readback not confirmed" }
+        "sent" -> FCC_FRAMES_SENT_UNVERIFIED
         "mismatch" -> state.fccDetail.ifEmpty { "Frames written, but the readback still shows another region" }
         "failed" -> state.fccDetail.ifEmpty { "No frame could be written" }
-        else -> if (state.isFccEnabled) "Verify RF mode in DJI Fly" else "Factory region or not applied yet"
+        else -> presentation.detail
     }
 
     GlowCard(
@@ -659,7 +662,11 @@ private fun DjiFlyQuickLaunchCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (isFccEnabled) "FCC applied — ready for flight" else "Launch DJI Fly to verify mode",
+                    text = if (isFccEnabled) {
+                        "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED"
+                    } else {
+                        "Launch DJI Fly and check the transmission graph"
+                    },
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
@@ -801,7 +808,7 @@ fun FccScreenPreviewConnectedFccOn() {
                 aircraftModelCode = "WM161",
                 aircraftSerial = "1581F4X123456789",
                 isFccEnabled = true,
-                message = "Region AU verified; FCC request written — verify RF mode in DJI Fly"
+                message = "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED"
             ),
             onConnectClick = {},
             onProbeSerial = {},
@@ -912,7 +919,7 @@ fun FccScreenPreviewAutoFccActive() {
                 isFccEnabled = true,
                 selectedAutoMode = AutoFccMode.PERIODIC_10S,
                 isFloatingButtonEnabled = true,
-                message = "Auto-FCC active (periodic resend every 10s)"
+                message = "Auto-FCC running - profile every 10s, radio hold every 2s; RF mode unverified"
             ),
             onConnectClick = {},
             onProbeSerial = {},

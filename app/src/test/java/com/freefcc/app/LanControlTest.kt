@@ -61,4 +61,55 @@ class LanControlTest {
 
         assertTrue(result.exceptionOrNull() is IllegalArgumentException)
     }
+
+    @Test
+    fun statusJsonExposesDiagnosticAndFirmwareAsWriteEvidenceOnly() {
+        val attempt = FccApplyAttempt(
+            origin = FccApplyOrigin.MANUAL,
+            homePointObservedAtMs = null,
+            startedAtMs = 1_000L,
+            finishedAtMs = 1_500L,
+            port = 40009,
+            expectedWrites = 42,
+            flushedWrites = 42,
+            matchingAcks = 2,
+            outcome = FccApplyOutcome.ALL_WRITES_FLUSHED
+        )
+        val json = buildLanStatusJson(
+            current = AppState(
+                isConnected = true,
+                isFccEnabled = true,
+                diagnosticReport = "FCC Diagnostic\nline 2",
+                aircraftFirmware = "01.00.0900"
+            ),
+            runtime = FccRuntimeSnapshot(
+                keepaliveStatus = KeepaliveRuntimeStatus.RUNNING,
+                controllerPort = 40009,
+                lastSuccessfulWriteAtMs = 1_234L,
+                lastApplyAttempt = attempt
+            ),
+            keepaliveRequested = true
+        )
+
+        assertTrue(json.contains("\"diagnostic_report\":\"FCC Diagnostic\\nline 2\""))
+        assertTrue(json.contains("\"aircraft_firmware\":\"01.00.0900\""))
+        assertTrue(json.contains("\"fcc_enabled\":null"))
+        assertTrue(json.contains("\"fcc_sequence_written\":true"))
+        assertTrue(json.contains("\"fcc_write_state\":\"written_current_process\""))
+        assertTrue(json.contains("\"fcc_last_attempt_outcome\":\"all_writes_flushed\""))
+        assertTrue(json.contains("\"fcc_last_attempt_matching_acks\":2"))
+        assertTrue(json.contains("\"keepalive_status\":\"running\""))
+        assertTrue(json.contains("\"keepalive_requested\":true"))
+
+        val blank = buildLanStatusJson(
+            current = AppState(),
+            runtime = FccRuntimeSnapshot(),
+            keepaliveRequested = false
+        )
+        assertTrue(blank.contains("\"diagnostic_report\":\"\""))
+        assertTrue(blank.contains("\"aircraft_firmware\":\"\""))
+        assertTrue(blank.contains("\"fcc_enabled\":null"))
+        assertTrue(blank.contains("\"fcc_write_state\":\"unknown\""))
+        assertTrue(blank.contains("\"keepalive_requested\":false"))
+    }
 }

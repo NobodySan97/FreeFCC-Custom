@@ -68,7 +68,10 @@ internal object HomePointSignalPolicy {
  * Fly accessibility text and applies the complete profile after every new
  * flight-session Home Point event. Periodic mode is send-only: it pushes the
  * 07:30 country write plus the profile (two rounds) every ten seconds with
- * no readback. Both modes remain active until the user turns their switch off.
+ * no readback. In both modes a radio-only hold profile (fcc_keepalive.json:
+ * service mode, RADIO set FCC, RADIO commit, service mode exit) is re-sent
+ * every two seconds. Both modes remain active until the user turns their
+ * switch off.
  */
 class FccKeepaliveService : Service() {
 
@@ -80,6 +83,7 @@ class FccKeepaliveService : Service() {
         private const val EXTRA_REQUEST_GENERATION = "request_generation"
         private const val EXTRA_AUTO_MODE = "auto_mode"
         internal const val PERIODIC_INTERVAL_MS = 10_000L
+        internal const val RADIO_HOLD_INTERVAL_MS = 2_000L
         internal const val HOME_POINT_DEBOUNCE_MS = 30_000L
         private const val APPLY_CONNECT_RETRY_DELAY_MS = 5_000L
         private const val WAKE_TAG = "FreeFCC:keepalive"
@@ -220,6 +224,7 @@ class FccKeepaliveService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var keepaliveJob: Job? = null
+    private var radioHoldJob: Job? = null
     @Volatile private var latestStartId: Int = 0
     @Volatile private var destroyed = false
     private var wakeLock: PowerManager.WakeLock? = null
@@ -227,12 +232,16 @@ class FccKeepaliveService : Service() {
 
     /** Loaded once for fail-fast validation; apply builds a fresh profile after detection. */
     private var cachedBootstrapProfile: Profiles.Profile? = null
+    private var cachedHoldProfile: Profiles.Profile? = null
 
     override fun onCreate() {
         super.onCreate()
         AppForegroundNotification.createChannel(this)
         runCatching {
             cachedBootstrapProfile = Profiles.load(this, "fcc.json")
+        }
+        runCatching {
+            cachedHoldProfile = Profiles.load(this, "fcc_keepalive.json")
         }
     }
 
@@ -251,7 +260,7 @@ class FccKeepaliveService : Service() {
                 // request cleanly instead of leaving a stale foreground obligation.
                 synchronized(Companion) {
                     requestGate.cancel()
-                    keepaliveJob?.cancel()
+                    cancelWorkers()
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().putBoolean(PREF_KEEPALIVE, false).apply()
                     FccRuntime.tracker.serviceFailed(e.message ?: "foreground promotion failed")
@@ -291,11 +300,16 @@ class FccKeepaliveService : Service() {
         wakeLock = null
     }
 
+    private fun cancelWorkers() {
+        keepaliveJob?.cancel()
+        radioHoldJob?.cancel()
+    }
+
     /** Runs under the same companion lock as start()/stop(). */
     private fun onStartCommandLocked(intent: Intent?, startId: Int): Int {
         if (intent == null) {
             requestGate.cancel()
-            keepaliveJob?.cancel()
+            cancelWorkers()
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_KEEPALIVE, false).apply()
             FccRuntime.tracker.serviceStopped()
@@ -311,12 +325,12 @@ class FccKeepaliveService : Service() {
                 // synchronously before either intent is posted.
                 if (requestGate.currentGeneration() != null) {
                     // The replacement request cannot run until its own
-                    // ACTION_START is delivered. Cancel the superseded worker
-                    // now and let its completion wait for that delivery.
-                    keepaliveJob?.cancel()
+                    // ACTION_START is delivered. Cancel the superseded workers
+                    // now and let their completion wait for that delivery.
+                    cancelWorkers()
                     return START_NOT_STICKY
                 }
-                keepaliveJob?.cancel()
+                cancelWorkers()
                 releaseWakeLock()
                 stopForeground(STOP_FOREGROUND_DETACH)
                 FccRuntime.tracker.serviceStopped()
@@ -341,7 +355,7 @@ class FccKeepaliveService : Service() {
                             // ACTION_START may deliver and launch it.
                             return START_NOT_STICKY
                         }
-                        keepaliveJob?.cancel()
+                        cancelWorkers()
                         getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .edit().putBoolean(PREF_KEEPALIVE, false).apply()
                         releaseWakeLock()
@@ -375,6 +389,16 @@ class FccKeepaliveService : Service() {
                     getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit().putBoolean(PREF_KEEPALIVE, false).apply()
                     FccRuntime.tracker.serviceFailed("FCC profile unavailable")
+                    releaseWakeLock()
+                    stopForeground(STOP_FOREGROUND_DETACH)
+                    stopSelfResult(startId)
+                    return START_NOT_STICKY
+                }
+                if (cachedHoldProfile == null) {
+                    requestGate.cancel()
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().putBoolean(PREF_KEEPALIVE, false).apply()
+                    FccRuntime.tracker.serviceFailed("FCC keepalive profile unavailable")
                     releaseWakeLock()
                     stopForeground(STOP_FOREGROUND_DETACH)
                     stopSelfResult(startId)
@@ -436,12 +460,12 @@ class FccKeepaliveService : Service() {
                         when (report.result) {
                             BootstrapApplyResult.SUCCESS -> {
                                 FccViewModel.logServiceEvent(
-                                    "DJI FLY TEXT FCC: apply complete; re-armed for the next flight session"
+                                    "DJI FLY TEXT FCC: frames sent; $FCC_FRAMES_SENT_UNVERIFIED; re-armed for the next flight session"
                                 )
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     android.widget.Toast.makeText(
                                         this@FccKeepaliveService,
-                                        "⚡ FCC applied successfully at Home Point!",
+                                        "FCC frames sent at Home Point - $FCC_FRAMES_SENT_UNVERIFIED",
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -456,7 +480,7 @@ class FccKeepaliveService : Service() {
                 }
 
                 FccViewModel.logServiceEvent(
-                    "PERIODIC FCC: sending the profile (two rounds) every 10s, no readback"
+                    "PERIODIC FCC: applying the profile (two rounds) every 10s + radio hold every 2s, no readback"
                 )
                 val pinnedPort = awaitControllerPort(generation) ?: return@launch
                 acquireWakeLock()
@@ -510,6 +534,75 @@ class FccKeepaliveService : Service() {
                     }
                     if (!destroyed && requestGate.currentDeliveredGeneration() != null) {
                         startKeepaliveLoop(latestStartId)
+                    }
+                }
+            }
+        }
+        worker.start()
+        startRadioHoldLoop(generation)
+    }
+
+    /**
+     * Runs under the companion lock. Re-sends the four-frame radio hold
+     * profile every two seconds while this request generation is active.
+     * Lease and port-session contention skip the tick instead of disturbing a
+     * user action; the worker is cancelled together with the mode worker.
+     */
+    private fun startRadioHoldLoop(generation: Long) {
+        if (radioHoldJob?.isActive == true) return
+        val holdProfile = cachedHoldProfile ?: return
+        if (!requestGate.isCurrent(generation)) return
+
+        val worker = scope.launch(start = CoroutineStart.LAZY) {
+            while (requestGate.isCurrent(generation)) {
+                delay(RADIO_HOLD_INTERVAL_MS)
+                if (!requestGate.isCurrent(generation)) return@launch
+                acquireWakeLock()
+                val preferredPort = FccRuntime.tracker.state.value.controllerPort
+                    ?: transport.getDetectedPort().takeIf { it > 0 }
+                    ?: DumlTransport.PORT
+                if (!transport.isReachable(preferredPort) && !transport.connect()) {
+                    continue
+                }
+                val effectivePort = FccRuntime.tracker.state.value.controllerPort
+                    ?: transport.getDetectedPort().takeIf { it > 0 }
+                    ?: preferredPort
+                val hardwareLease = HardwareLock.tryBegin(silent = true) ?: continue
+                val sessionLease = DumlPortSessionLock.tryBegin(effectivePort)
+                if (sessionLease == null) {
+                    hardwareLease.close()
+                    continue
+                }
+                try {
+                    ensureActive()
+                    if (!requestGate.isCurrent(generation)) return@launch
+                    transport.sendFrames(
+                        frames = holdProfile.frames,
+                        rounds = holdProfile.rounds,
+                        interFrameDelayMs = holdProfile.interFrameDelay,
+                        interRoundDelayMs = holdProfile.interRoundDelay,
+                        readWindowMs = holdProfile.readWindowMs,
+                        port = effectivePort
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A failed hold tick is retried on the next 2 s cadence.
+                } finally {
+                    sessionLease.close()
+                    hardwareLease.close()
+                }
+            }
+        }
+        radioHoldJob = worker
+        worker.invokeOnCompletion {
+            scope.launch {
+                synchronized(Companion) {
+                    if (radioHoldJob === worker) {
+                        radioHoldJob = null
+                    }
+                    if (!destroyed && requestGate.currentDeliveredGeneration() == generation) {
+                        startRadioHoldLoop(generation)
                     }
                 }
             }
@@ -733,6 +826,7 @@ class FccKeepaliveService : Service() {
             if (!requestGate.complete(generation)) return
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putBoolean(PREF_KEEPALIVE, false).apply()
+            radioHoldJob?.cancel()
             stopForeground(STOP_FOREGROUND_DETACH)
             releaseWakeLock()
             if (success) FccRuntime.tracker.serviceStopped()
@@ -807,7 +901,7 @@ class FccKeepaliveService : Service() {
 
     override fun onDestroy() {
         destroyed = true
-        keepaliveJob?.cancel()
+        cancelWorkers()
         scope.cancel()
         releaseWakeLock()
         if (FccRuntime.tracker.state.value.keepaliveStatus != KeepaliveRuntimeStatus.FAILED) {

@@ -4,6 +4,7 @@ import com.freefcc.app.AppState
 import com.freefcc.app.AutoFccMode
 import com.freefcc.app.AutoFccSelection
 import com.freefcc.app.UpdateInfo
+import com.freefcc.app.fccUiPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,14 +41,14 @@ class M3EmpiricalStressTest {
             aircraftModelCode = "WM161",
             aircraftSerial = "1581F4X123456789",
             isFccEnabled = true,
-            message = "Region AU verified; FCC request written"
+            message = "FCC frames sent - RF mode unverified; firmware 01.00.0900 may ignore it"
         )
 
         assertTrue(state.isConnected)
         assertTrue(state.isFccEnabled)
         assertEquals("RM510", state.controllerModel)
         assertEquals("1581F4X123456789", state.aircraftSerial)
-        assertEquals("FCC UNLOCKED", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
         assertEquals("REINVIA RICHIESTA FCC", resolveEnableButtonText(state.isFccEnabled))
     }
 
@@ -63,7 +64,7 @@ class M3EmpiricalStressTest {
 
         assertFalse(state.isConnected)
         assertFalse(state.isFccEnabled)
-        assertEquals("STANDARD CE", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("RF MODE UNKNOWN", resolveFccBadgeTitle(state.isFccEnabled))
         assertEquals("ABILITA MODALITÀ FCC", resolveEnableButtonText(state.isFccEnabled))
     }
 
@@ -283,7 +284,7 @@ class M3EmpiricalStressTest {
         )
         assertFalse(state.isConnected)
         assertFalse(state.isFccEnabled)
-        assertEquals("STANDARD CE", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("RF MODE UNKNOWN", resolveFccBadgeTitle(state.isFccEnabled))
 
         // Step 2: Aircraft connects, serial probed
         state = state.copy(
@@ -300,10 +301,10 @@ class M3EmpiricalStressTest {
         // Step 3: FCC is enabled
         state = state.copy(
             isFccEnabled = true,
-            message = "Region AU verified; FCC request written — verify RF mode in DJI Fly"
+            message = "FCC frames sent - RF mode unverified; firmware 01.00.0900 may ignore it"
         )
         assertTrue(state.isFccEnabled)
-        assertEquals("FCC UNLOCKED", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
 
         // Step 4: Disconnect occurs (e.g. drone powered off)
         // FCC proof remains in process-local memory, but connection drops
@@ -313,7 +314,7 @@ class M3EmpiricalStressTest {
         )
         assertFalse(state.isConnected)
         assertTrue(state.isFccEnabled) // Proof remains retained in state
-        assertEquals("FCC UNLOCKED", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
     }
 
     @Test
@@ -353,7 +354,7 @@ class M3EmpiricalStressTest {
     // ═══════════════════════════════════════════════════════════════════════
 
     private fun resolveFccBadgeTitle(isFccEnabled: Boolean): String {
-        return if (isFccEnabled) "FCC UNLOCKED" else "STANDARD CE"
+        return fccUiPresentation(writeEvidence = isFccEnabled).badgeTitle
     }
 
     private fun resolveEnableButtonText(isFccEnabled: Boolean): String {

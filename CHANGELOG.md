@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.90-beta - 2026-12-17
+
+- **Keepalive Radio ogni 2 s (`fcc_keepalive.json`):** Aggiunto il profilo radio-only upstream (4 frame: ingresso service mode, set region FCC, commit, uscita service mode; `rounds=1`, `inter_frame_delay_ms=30`, `read_window_ms=50`, sender `130`, cmd type `32`) reinviato ogni 2 secondi in entrambe le modalità Auto FCC. Caricamento fail-closed (`FCC keepalive profile unavailable`) e lease hardware/porta silenziosi: i tick saltati per lock o porta occupata non disturbano le azioni utente.
+- **Esito FCC Onesto:** Rimossi toast e claim "FCC applied"/"ready for flight"/"FCC mode active". UI, log e messaggi riportano `FCC FRAMES SENT` / `RF MODE UNKNOWN` con l'avviso `RF mode unverified; firmware 01.00.0900 may ignore it - verify in DJI Fly`; `VERIFIED` resta possibile solo con readback di regione coerente. Il gauge non mostra più "CE / standard" senza evidenza.
+- **Avviso Firmware 01.00.0900/01.00.1000:** Documentato che il velivolo può ignorare il cambio regione anche con frame inviati e ACK; nessun aggiornamento app o downgrade è promesso. Aggiornata la nota sul conflitto documentale per `06:72` (`docs/RC331_MCU_FIRMWARE.md` vs profilo hold upstream).
+- **LAN API:** `/api/status` espone `diagnostic_report` (ultimo report FCC mascherato) e `aircraft_firmware`; aggiornata `docs/LAN_CONTROL_API.md` con i nuovi campi, la semantica di `fcc_*` come sola evidenza di scrittura, la correzione del valore legacy `periodic_5s` (10 s) e l'hold radio da 2 s.
+- **Test:** Nuovi test per asset `fcc_keepalive.json`, cadenza hold 2 s, JSON LAN e presentazione UI onesta (`testDebugUnitTest` completo).
+
 ## 1.5.89-beta - 2026-12-17
 
 - **Allineamento Selettivo a Upstream v1.6.3:** Integrati i miglioramenti applicabili preservando tutte le funzionalità e la UI split della fork (LAN API, overlay, Auto FCC Home Point/10 s, GPS/LED, 4G mirato, `minSdk 29`).

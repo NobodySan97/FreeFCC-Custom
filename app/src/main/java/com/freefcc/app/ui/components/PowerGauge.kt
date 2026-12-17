@@ -108,16 +108,16 @@ fun FccPowerRingGauge(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (isFccEnabled) "FCC" else "CE",
+                text = if (isFccEnabled) "FCC?" else "--",
                 color = TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             )
             Text(
-                // No dBm claim here: the app cannot measure RF power, only
-                // whether the FCC profile was written and what the region read back.
-                text = if (isFccEnabled) "FCC profile sent" else "CE / standard",
+                // No dBm claim here: the app cannot measure RF power or
+                // confirm the radio region without a matching readback.
+                text = if (isFccEnabled) "frames sent; unverified" else "RF mode unknown",
                 color = ringColor.copy(alpha = 0.8f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,

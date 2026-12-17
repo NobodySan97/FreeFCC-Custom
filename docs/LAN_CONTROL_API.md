@@ -60,28 +60,45 @@ Available actions are returned by `/api/commands`. Long-running application
 actions return HTTP `202 Accepted`; poll `/api/status` and `/logs` for their
 result. A successful LAN `connect` only establishes the controller session; it
 does not select an Auto FCC mode or open DJI Fly. Explicit wait start/stop
-actions and the legacy `keepalive_start/stop` aliases control the DJI Fly Home
-Point text mode. The five-second legacy mode is currently a local UI action.
-The list also includes FCC, GPS, LED,
-device info, serial and 4G probes, updater actions, and flight-app launch. Busy
-hardware returns `409`; commands that require a prior controller connection or
-update check return `412`. `serial_probe` and `four_g_activate` deliberately do
-not depend on the FCC UI connection flag: they establish readiness from a fresh
-aircraft identity probe and the `/duss/mb/0x205` endpoint check.
+actions and the legacy `keepalive_start/stop` aliases start or stop the
+foreground DJI Fly Home Point text mode (starting requires the accessibility
+service; stopping clears any Auto FCC selection). The periodic mode is
+currently a local UI action; its persisted and wire value remains the
+historical `periodic_5s`, but it runs every 10 seconds. Both Auto FCC modes
+re-send the four-frame radio hold profile (`fcc_keepalive.json`) every 2
+seconds in addition to the full FCC profile (Home Point event or 10 s tick).
+The list also includes FCC, GPS, LED, device info, serial and 4G probes,
+updater actions, and flight-app launch. Busy hardware returns `409`; commands
+that require a prior controller connection or update check return `412`.
+`serial_probe` and `four_g_activate` deliberately do not depend on the FCC UI
+connection flag: they establish readiness from a fresh aircraft identity probe
+and the `/duss/mb/0x205` endpoint check.
 
 `fcc_enabled` in `/api/status` is always `null`: the localhost proxy does not
 provide a physical RF-region readback. `fcc_sequence_written` and
 `fcc_last_write_at_ms` describe only a successful profile write in the current
-app process. The `fcc_last_attempt_*` fields report origin, exact port,
-timestamps, expected/flushed writes and matching ACK count; the
-`fcc_auto_*` fields retain the last automatic attempt even after a manual retry.
-Before the repeated FCC core, every `fcc_enable` path sends exactly one
-`07:30=AU` and one read-only `07:19`. The process log records the observed
-two-letter country and whether it equals `AU`; this verifies controller country
-state, not physical RF power.
+app process (`fcc_write_state=written_current_process`); they are socket-write
+evidence and never mean the radio is in FCC mode. The `fcc_last_attempt_*`
+fields report origin, exact port, timestamps, expected/flushed writes and
+matching ACK count; the `fcc_auto_*` fields retain the last automatic attempt
+even after a manual retry. A manual `fcc_enable` first reads the country with a
+read-only `07:19`; only when it differs from `AU` does it send one `07:30=AU`
+write followed by another `07:19` read, for up to three attempts. The process
+log records the observed two-letter country and whether it equals `AU`; that
+verifies controller country state, not physical RF mode or power.
+
+`diagnostic_report` contains the last masked FCC diagnostic report (empty until
+the diagnostic runs), and `aircraft_firmware` the firmware version reported by
+that diagnostic. On aircraft firmware `01.00.0900` (Mini 5 Pro, Avata 360) and
+`01.00.1000` (Mavic 4 Pro) every frame may be sent and acknowledged while the
+aircraft still ignores the region change; an app update alone cannot undo that
+aircraft-side change. Check DJI Fly's transmission graph instead of treating
+`fcc_sequence_written=true` as confirmation.
+
 The historical `home_point_monitor_*` and `keepalive_*` fields are compatibility
-aliases for the active foreground Auto FCC lifecycle; they no longer imply a
-DUML Home Point listener.
+aliases for the active foreground Auto FCC lifecycle (`keepalive_requested` and
+`home_point_monitor_requested` mirror the persisted request flag); they no
+longer imply a DUML Home Point listener.
 
 Aircraft identity is split into `aircraft_model_code` (for example `WA530`) and
 `aircraft_serial` (full factory S/N or the best serial form observed). Cached

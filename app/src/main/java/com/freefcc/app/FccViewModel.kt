@@ -96,6 +96,75 @@ data class AppState(
     val isFloatingButtonEnabled: Boolean = false
 )
 
+/**
+ * Builds the `/api/status` JSON snapshot. Pure so tests can assert that
+ * diagnostic evidence is exposed without promoting socket-write evidence to
+ * a verified RF state.
+ */
+internal fun buildLanStatusJson(
+    current: AppState,
+    runtime: FccRuntimeSnapshot,
+    keepaliveRequested: Boolean
+): String = LanJson.objectOf(
+    "ok" to true,
+    "app_version" to FccViewModel.APP_VERSION,
+    "controller_model" to current.controllerModel,
+    "status" to current.status,
+    "message" to current.message,
+    "connected" to current.isConnected,
+    // The proxy exposes no physical RF-region readback. Keep the old
+    // field present but unknown, and publish the actual evidence under
+    // an explicit name.
+    "fcc_enabled" to null,
+    "fcc_sequence_written" to current.isFccEnabled,
+    "fcc_write_state" to if (current.isFccEnabled) "written_current_process" else "unknown",
+    "fcc_last_write_at_ms" to current.fccLastWriteAtMs,
+    "fcc_last_attempt_succeeded" to runtime.lastAttemptSucceeded,
+    "controller_duml_port" to runtime.controllerPort,
+    "fcc_last_attempt_origin" to runtime.lastApplyAttempt?.origin?.name?.lowercase(Locale.US),
+    "fcc_last_attempt_outcome" to runtime.lastApplyAttempt?.outcome?.name?.lowercase(Locale.US),
+    "fcc_last_attempt_port" to runtime.lastApplyAttempt?.port,
+    "fcc_last_attempt_expected_writes" to runtime.lastApplyAttempt?.expectedWrites,
+    "fcc_last_attempt_flushed_writes" to runtime.lastApplyAttempt?.flushedWrites,
+    "fcc_last_attempt_matching_acks" to runtime.lastApplyAttempt?.matchingAcks,
+    "fcc_last_attempt_started_at_ms" to runtime.lastApplyAttempt?.startedAtMs,
+    "fcc_last_attempt_finished_at_ms" to runtime.lastApplyAttempt?.finishedAtMs,
+    "fcc_auto_home_point_observed_at_ms" to runtime.lastAutomaticApplyAttempt?.homePointObservedAtMs,
+    "fcc_auto_attempt_outcome" to runtime.lastAutomaticApplyAttempt?.outcome?.name?.lowercase(Locale.US),
+    "fcc_auto_attempt_port" to runtime.lastAutomaticApplyAttempt?.port,
+    "fcc_auto_attempt_flushed_writes" to runtime.lastAutomaticApplyAttempt?.flushedWrites,
+    "fcc_auto_attempt_expected_writes" to runtime.lastAutomaticApplyAttempt?.expectedWrites,
+    "fcc_auto_attempt_matching_acks" to runtime.lastAutomaticApplyAttempt?.matchingAcks,
+    "auto_fcc" to false,
+    "keepalive_running" to current.isKeepaliveRunning,
+    "keepalive_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
+    "keepalive_requested" to keepaliveRequested,
+    "home_point_monitor_running" to current.isKeepaliveRunning,
+    "home_point_monitor_requested" to keepaliveRequested,
+    "home_point_monitor_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
+    "home_point_monitor_error" to runtime.error,
+    "hardware_busy" to current.isHardwareBusy,
+    "led_busy" to current.isLedBusy,
+    "led_state" to current.ledState.name.lowercase(Locale.US),
+    "led_value" to current.ledRawValue,
+    "led_status" to current.ledStatus,
+    "gps_busy" to current.isGpsBusy,
+    "gps_state" to current.gpsState.name.lowercase(Locale.US),
+    "gps_value" to current.gpsRawValue,
+    "gps_status" to current.gpsStatus,
+    "aircraft_serial" to current.aircraftSerial,
+    "aircraft_model_code" to current.aircraftModelCode,
+    "aircraft_model_name" to current.aircraftModelName,
+    "aircraft_model_verified_at_ms" to current.aircraftModelVerifiedAtMs,
+    "aircraft_firmware" to current.aircraftFirmware,
+    "device_info" to current.deviceInfo,
+    "diagnostic_report" to current.diagnosticReport,
+    "four_g_message" to current.fourGMessage,
+    "update_available" to current.updateAvailable,
+    "update_downloading" to current.isDownloadingUpdate,
+    "update_progress" to current.updateDownloadProgress
+)
+
 internal data class FourGIdentity(
     val payloadSerial: String,
     val modelCode: String?
@@ -280,7 +349,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                                 runtime.error
                             runtime.keepaliveStatus == KeepaliveRuntimeStatus.STOPPED &&
                                 runtime.lastAutomaticApplyAttempt?.outcome == FccApplyOutcome.ALL_WRITES_FLUSHED ->
-                                "FCC request written after Home Point — verify RF mode in DJI Fly"
+                                "FCC frames sent after Home Point — $FCC_FRAMES_SENT_UNVERIFIED"
                             else -> message
                         },
                         status = resolveFccRuntimeStatus(
@@ -488,7 +557,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     runtime.keepaliveStatus == KeepaliveRuntimeStatus.FAILED ->
                         runtime.error ?: "Auto FCC failed. Start the preferred mode again."
                     runtime.lastSuccessfulWriteAtMs != null ->
-                        "FCC request was written — verify RF mode in DJI Fly"
+                        "FCC frames sent — $FCC_FRAMES_SENT_UNVERIFIED"
                     else -> ""
                 }
             )
@@ -770,9 +839,9 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     FccHaptics.vibrateSuccess(app)
                     val outcome = verdict.outcome
                     val message = when (outcome) {
-                        ApplyOutcome.VERIFIED -> "FCC mode active - ${verdict.detail}"
-                        ApplyOutcome.SENT -> "FCC frames sent - ${verdict.detail}"
-                        ApplyOutcome.MISMATCH -> "FCC frames sent, but ${verdict.detail}"
+                        ApplyOutcome.VERIFIED -> "FCC region confirmed - ${verdict.detail}"
+                        ApplyOutcome.SENT -> "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED (${verdict.detail})"
+                        ApplyOutcome.MISMATCH -> "FCC frames sent, but ${verdict.detail} - RF mode not confirmed"
                         ApplyOutcome.FAILED -> "FCC switch failed - ${verdict.detail}"
                     }
                     update {
@@ -830,9 +899,9 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             autoStartMode?.let { mode ->
                 if (startKeepalive(mode)) {
-                    log("FCC apply accepted - started Auto FCC: ${mode.wireValue}")
+                    log("FCC frames sent - started Auto FCC: ${mode.wireValue} ($FCC_FRAMES_SENT_UNVERIFIED)")
                 } else {
-                    log("FCC apply written but Auto FCC could not start")
+                    log("FCC frames sent but Auto FCC could not start")
                 }
             }
         }
@@ -2280,67 +2349,11 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // --- LAN control API ---
 
-    private fun lanStatusJson(): String {
-        val current = _state.value
-        val runtime = FccRuntime.tracker.state.value
-        return LanJson.objectOf(
-            "ok" to true,
-            "app_version" to APP_VERSION,
-            "controller_model" to current.controllerModel,
-            "status" to current.status,
-            "message" to current.message,
-            "connected" to current.isConnected,
-            // The proxy exposes no physical RF-region readback. Keep the old
-            // field present but unknown, and publish the actual evidence under
-            // an explicit name.
-            "fcc_enabled" to null,
-            "fcc_sequence_written" to current.isFccEnabled,
-            "fcc_write_state" to if (current.isFccEnabled) "written_current_process" else "unknown",
-            "fcc_last_write_at_ms" to current.fccLastWriteAtMs,
-            "fcc_last_attempt_succeeded" to runtime.lastAttemptSucceeded,
-            "controller_duml_port" to runtime.controllerPort,
-            "fcc_last_attempt_origin" to runtime.lastApplyAttempt?.origin?.name?.lowercase(Locale.US),
-            "fcc_last_attempt_outcome" to runtime.lastApplyAttempt?.outcome?.name?.lowercase(Locale.US),
-            "fcc_last_attempt_port" to runtime.lastApplyAttempt?.port,
-            "fcc_last_attempt_expected_writes" to runtime.lastApplyAttempt?.expectedWrites,
-            "fcc_last_attempt_flushed_writes" to runtime.lastApplyAttempt?.flushedWrites,
-            "fcc_last_attempt_matching_acks" to runtime.lastApplyAttempt?.matchingAcks,
-            "fcc_last_attempt_started_at_ms" to runtime.lastApplyAttempt?.startedAtMs,
-            "fcc_last_attempt_finished_at_ms" to runtime.lastApplyAttempt?.finishedAtMs,
-            "fcc_auto_home_point_observed_at_ms" to runtime.lastAutomaticApplyAttempt?.homePointObservedAtMs,
-            "fcc_auto_attempt_outcome" to runtime.lastAutomaticApplyAttempt?.outcome?.name?.lowercase(Locale.US),
-            "fcc_auto_attempt_port" to runtime.lastAutomaticApplyAttempt?.port,
-            "fcc_auto_attempt_flushed_writes" to runtime.lastAutomaticApplyAttempt?.flushedWrites,
-            "fcc_auto_attempt_expected_writes" to runtime.lastAutomaticApplyAttempt?.expectedWrites,
-            "fcc_auto_attempt_matching_acks" to runtime.lastAutomaticApplyAttempt?.matchingAcks,
-            "auto_fcc" to false,
-            "keepalive_running" to current.isKeepaliveRunning,
-            "keepalive_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
-            "keepalive_requested" to FccKeepaliveService.isRunningFlagSet(app),
-            "home_point_monitor_running" to current.isKeepaliveRunning,
-            "home_point_monitor_requested" to FccKeepaliveService.isRunningFlagSet(app),
-            "home_point_monitor_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
-            "home_point_monitor_error" to runtime.error,
-            "hardware_busy" to current.isHardwareBusy,
-            "led_busy" to current.isLedBusy,
-            "led_state" to current.ledState.name.lowercase(Locale.US),
-            "led_value" to current.ledRawValue,
-            "led_status" to current.ledStatus,
-            "gps_busy" to current.isGpsBusy,
-            "gps_state" to current.gpsState.name.lowercase(Locale.US),
-            "gps_value" to current.gpsRawValue,
-            "gps_status" to current.gpsStatus,
-            "aircraft_serial" to current.aircraftSerial,
-            "aircraft_model_code" to current.aircraftModelCode,
-            "aircraft_model_name" to current.aircraftModelName,
-            "aircraft_model_verified_at_ms" to current.aircraftModelVerifiedAtMs,
-            "device_info" to current.deviceInfo,
-            "four_g_message" to current.fourGMessage,
-            "update_available" to current.updateAvailable,
-            "update_downloading" to current.isDownloadingUpdate,
-            "update_progress" to current.updateDownloadProgress
-        )
-    }
+    private fun lanStatusJson(): String = buildLanStatusJson(
+        current = _state.value,
+        runtime = FccRuntime.tracker.state.value,
+        keepaliveRequested = FccKeepaliveService.isRunningFlagSet(app)
+    )
 
     private fun handleLanCommand(params: Map<String, String>): NetworkApiResponse {
         val command = params["command"]?.trim()?.lowercase(Locale.US)

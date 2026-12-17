@@ -63,6 +63,11 @@ class FccKeepaliveServicePolicyTest {
     }
 
     @Test
+    fun radioHoldUsesTwoSecondCadence() {
+        assertEquals(2_000L, FccKeepaliveService.RADIO_HOLD_INTERVAL_MS)
+    }
+
+    @Test
     fun persistedAutoModeSupportsBothSwitchesBeingOff() {
         assertNull(AutoFccMode.fromPersistedValue(null))
         assertNull(AutoFccMode.fromPersistedValue("unknown"))
