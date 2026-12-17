@@ -11,45 +11,66 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
-    runs-on: ubuntu-latest
-    # Avoid duplicate builds: skip building on 'main' branch push if the commit is a release
-    # (starts with 'release:' or contains [skip ci]), since the accompanying tag push ('v*')
-    # will compile, test, sign, and publish the release APK.
+    # Branch/PR builds only. Release tags are built once by signed-release,
+    # and "release:" commits on main are covered by the tag push.
     if: |
+      !startsWith(github.ref, 'refs/tags/v') &&
       !contains(github.event.head_commit.message, '[skip ci]') &&
       !contains(github.event.head_commit.message, '[ci skip]') &&
       !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release:'))
-
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Tags and main can populate the dependency cache; PRs stay read-only.
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Build and Test
-        run: ./gradlew assembleRelease testDebugUnitTest
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-build.log"
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease testDebugUnitTest 2>&1 | tee "$LOG"; then
+              exit 0
+            fi
+            if ! grep -q 'Received status code 429' "$LOG" || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "::warning::Maven Central rate limited (attempt $attempt/3); retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
   signed-release:
-    # Runs on a version tag push (v*) to sign + publish, or manually.
-    # Signing secrets and write permission are scoped to this job only.
+    # Runs once on a version tag push (v*) to test, sign, and publish; also
+    # available manually. Signing secrets and write permission are scoped to
+    # this job only.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: write
 
@@ -61,16 +82,18 @@ jobs:
       SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Check the tag matches the app version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -95,7 +118,7 @@ jobs:
               exit 1
             fi
             echo "have_secrets=false" >> "$GITHUB_OUTPUT"
-            echo "Warning: signing secrets not configured — skipping signed build." >&2
+            echo "Warning: signing secrets not configured - skipping signed build." >&2
           else
             echo "have_secrets=true" >> "$GITHUB_OUTPUT"
           fi
@@ -104,9 +127,22 @@ jobs:
         if: steps.secrets.outputs.have_secrets == 'true'
         run: echo "$SIGNING_KEYSTORE_B64" | base64 --decode > "$SIGNING_STORE_FILE"
 
-      - name: Assemble signed release
+      - name: Test and assemble signed release
         if: steps.secrets.outputs.have_secrets == 'true'
-        run: ./gradlew assembleRelease --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          LOG="$RUNNER_TEMP/gradle-release.log"
+          for attempt in 1 2 3; do
+            if ./gradlew testDebugUnitTest assembleRelease --no-daemon 2>&1 | tee "$LOG"; then
+              exit 0
+            fi
+            if ! grep -q 'Received status code 429' "$LOG" || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "::warning::Maven Central rate limited (attempt $attempt/3); retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
 
       - name: Publish APK to the release
         if: startsWith(github.ref, 'refs/tags/v') && steps.secrets.outputs.have_secrets == 'true'
