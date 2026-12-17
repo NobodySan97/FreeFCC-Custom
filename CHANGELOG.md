@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.89 - 2026-12-17
+## 1.5.89-beta - 2026-12-17
 
 - **Allineamento Selettivo a Upstream v1.6.3:** Integrati i miglioramenti applicabili preservando tutte le funzionalità e la UI split della fork (LAN API, overlay, Auto FCC Home Point/10 s, GPS/LED, 4G mirato, `minSdk 29`).
 - **Verdetto FCC/CE Onesto (`ApplyPolicy`):** Dopo l'invio dei frame viene letto il codice regione; `VERIFIED` solo se il readback conferma una regione FCC-style (AU/NZ/US/USA/CA) o CE (inclusi GB/UK), altrimenti `SENT`/`MISMATCH`/`FAILED`. Rimossi i claim non verificabili su dBm/potenza massima.

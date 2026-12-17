@@ -15,7 +15,7 @@ android {
         minSdk = 29
         targetSdk = 35
         versionCode = 104
-        versionName = "1.5.89"
+        versionName = "1.5.89-beta"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
