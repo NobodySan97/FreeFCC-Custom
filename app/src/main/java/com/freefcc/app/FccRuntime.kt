@@ -168,7 +168,7 @@ internal class FccRuntimeTracker {
     }
 
     /** Starts a newly detected controller session with no FCC-state assumption. */
-    fun beginHardwareSession(port: Int) {
+    fun beginHardwareSession(port: Int?) {
         mutableState.update {
             it.copy(
                 controllerSessionEstablished = true,

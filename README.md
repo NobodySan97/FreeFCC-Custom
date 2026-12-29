@@ -23,14 +23,14 @@ FreeFCC Custom is a fork combining the work of [doesthings/FreeFCC](https://gith
 
 | Feature | Description |
 |---|---|
-| **FCC Unlock** | Sends the FCC region profile for dual-band 2.4 GHz / 5.8 GHz operation. Readback decides the verdict; on aircraft firmware `01.00.0900`/`01.00.1000` the aircraft may ignore the change (see warning below). |
-| **Restore CE Region** | Stops Auto FCC, clears the active selection, and sends the factory CE reset frame. |
-| **Auto FCC - Home Point** | Applies the full FCC profile when DJI Fly announces a new Home Point via Android Accessibility, plus a four-frame radio hold every 2 seconds. |
-| **Auto FCC - Periodic (10 s)** | Send-only keepalive: full FCC profile every 10 seconds plus the four-frame radio hold every 2 seconds; no readback. |
+| **FCC Unlock (`Auto` / `New FW` / `Compact`)** | Discovers firmware component routes (`0xB8` / passive telemetry) over wireless link or TCP and applies the full 21-frame or 5-frame compact FCC profile with automatic TCP fallback. |
+| **Restore CE Region** | Stops Auto FCC, clears the active selection, and sends the factory CE reset frame (legacy/compact TCP links). |
+| **Auto FCC - Home Point** | Applies the full FCC profile when DJI Fly announces a new Home Point via Android Accessibility, plus a four-frame radio hold every 2 seconds (legacy TCP links). |
+| **Auto FCC - Periodic (10 s)** | Send-only keepalive: full FCC profile every 10 seconds plus the four-frame radio hold every 2 seconds; no readback (legacy TCP links). |
 | **Honest Verdicts** | Reports `VERIFIED` only when the radio readback confirms an FCC-style region; otherwise reports `SENT` (frames sent, RF mode unverified), `MISMATCH`, or `FAILED`. |
-| **FCC Diagnostic** | Queries firmware versions, sends one diagnostic round with per-frame ACK results, and generates a masked, copyable report (also exposed as `diagnostic_report`/`aircraft_firmware` on LAN `/api/status`). |
-| **4G Activation** | Sends the targeted experimental 4G service-mode frame (`0x51:0x1A`). |
-| **4G Link Mode Check** | Read-only probe reporting SDR, transitional, or HYBRID link mode without writing to the radio. |
+| **FCC Diagnostic** | Queries firmware versions, sends one diagnostic round with per-frame ACK results and active FCC path, and generates a masked, copyable report (also exposed as `diagnostic_report`/`aircraft_firmware` on LAN `/api/status`). |
+| **4G Activation & WA341 Session** | Sends the targeted experimental 4G service-mode frame (`0x51:0x1A`) over the `/duss/mb/0x205` stream relay, plus experimental WA341 4G session on/off with CE restore. |
+| **4G Link Mode Check** | Read-only probe reporting SDR, transitional, or HYBRID link mode without writing to the radio, with optional live monitoring while open. |
 | **GPS & LED Control** | Toggle and verify aircraft auxiliary LEDs and master GPS parameters. |
 | **Device Info** | Shows detected aircraft model, controller code, and serial number. |
 | **Floating Overlay** | Draggable always-on-top status pill over DJI Fly with quick re-apply controls. |
@@ -66,7 +66,7 @@ No PC is required; install directly on the controller using a microSD card.
 
 1. Power on the drone and link it to the controller.
 2. Open **FreeFCC Custom** and choose an action:
-   - **Send FCC Request:** One-shot manual trigger. If the frames are sent, the selected Auto FCC mode starts automatically (default: periodic 10 s, including the 2 s radio hold); verify in DJI Fly whether the region changed.
+   - **Enable FCC Mode (`Auto` / `New FW` / `Compact`):** Discovers firmware routes or falls back to the legacy TCP sequence. On legacy links, the selected Auto FCC mode starts automatically (default: periodic 10 s, including the 2 s radio hold); verify in DJI Fly whether the region changed.
    - **Auto FCC - Home Point (recommended):** Applies the full FCC profile whenever DJI Fly sets a new Home Point, and re-sends the radio hold every 2 s. Enable the FreeFCC accessibility service when prompted.
    - **Auto FCC - Periodic 10 s:** Sends the full FCC profile every 10 seconds and the radio hold every 2 s in the background without continuous polling.
    - **Restore CE Region:** Stops Auto FCC first, then sends the factory-default CE frame. Restart the aircraft and controller if DJI Fly still shows FCC.

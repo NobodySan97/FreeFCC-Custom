@@ -85,4 +85,9 @@ class FccProfileAssetSafetyTest {
         // RegionParseTest.
         assertTrue(File(profilesDir, "ce_restore.json").exists())
     }
+
+    @Test
+    fun compactFccProfileIsPackaged() {
+        assertTrue(File(profilesDir, "fcc_compact.json").exists())
+    }
 }

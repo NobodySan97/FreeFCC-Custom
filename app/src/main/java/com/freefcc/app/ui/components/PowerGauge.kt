@@ -42,8 +42,12 @@ fun FccPowerRingGauge(
     modifier: Modifier = Modifier
 ) {
     val ringColor = if (isFccEnabled) Green else Cyan
-    val infiniteTransition = rememberInfiniteTransition(label = "powerRingTransition")
-    val rotationState = infiniteTransition.animateFloat(
+    val infiniteTransition = if (isFccEnabled) {
+        rememberInfiniteTransition(label = "powerRingTransition")
+    } else {
+        null
+    }
+    val rotationState = infiniteTransition?.animateFloat(
         initialValue = -90f,
         targetValue = 270f,
         animationSpec = infiniteRepeatable(
@@ -52,7 +56,7 @@ fun FccPowerRingGauge(
         ),
         label = "ringRotation"
     )
-    val pulseAlphaState = infiniteTransition.animateFloat(
+    val pulseAlphaState = infiniteTransition?.animateFloat(
         initialValue = 0.5f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
@@ -72,8 +76,8 @@ fun FccPowerRingGauge(
             val strokeWidth = 4.dp.toPx() // Apple Watch style thin stroke
             val radius = (size.minDimension - strokeWidth) / 2
             val centerOffset = Offset(size.width / 2, size.height / 2)
-            val currentRotation = rotationState.value
-            val currentPulseAlpha = pulseAlphaState.value
+            val currentRotation = rotationState?.value ?: -90f
+            val currentPulseAlpha = pulseAlphaState?.value ?: 0.75f
 
             // Background subtle track
             drawCircle(

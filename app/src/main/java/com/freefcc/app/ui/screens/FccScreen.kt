@@ -10,18 +10,22 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,7 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +63,8 @@ import com.freefcc.app.AppState
 import com.freefcc.app.AutoFccMode
 import com.freefcc.app.FCC_FRAMES_SENT_UNVERIFIED
 import com.freefcc.app.FccKeepaliveService
+import com.freefcc.app.FccMode
+import com.freefcc.app.FccPath
 import com.freefcc.app.FccViewModel
 import com.freefcc.app.UpdateInfo
 import com.freefcc.app.fccUiPresentation
@@ -74,7 +82,9 @@ import com.freefcc.app.ui.components.StatusBadge
 import com.freefcc.app.ui.theme.Amber
 import com.freefcc.app.ui.theme.BrandCyan
 import com.freefcc.app.ui.theme.BrandOrange
+import com.freefcc.app.ui.theme.DarkBackgroundMid
 import com.freefcc.app.ui.theme.DarkBorder
+import com.freefcc.app.ui.theme.DarkSurfaceElevated
 import com.freefcc.app.ui.theme.FreeFccTheme
 import com.freefcc.app.ui.theme.StatusGreen
 import com.freefcc.app.ui.theme.StatusRed
@@ -187,6 +197,7 @@ fun FccScreen(
         onSetManualSerial = { serial -> viewModel.setManualSerial(serial) },
         onEnableFcc = { viewModel.enableFcc() },
         onDisableFcc = { viewModel.disableFcc() },
+        onSelectFccMode = { mode -> viewModel.selectFccMode(mode) },
         onSetAutoFccMode = { mode, enabled -> viewModel.setAutoFccMode(mode, enabled) },
         onRequestAccessibility = onRequestAccessibility,
         onRequestOverlay = onRequestOverlay,
@@ -208,6 +219,7 @@ fun FccScreen(
     onSetManualSerial: (String) -> Unit,
     onEnableFcc: () -> Unit,
     onDisableFcc: () -> Unit = {},
+    onSelectFccMode: (FccMode) -> Unit = {},
     onSetAutoFccMode: (AutoFccMode, Boolean) -> Unit,
     onRequestAccessibility: () -> Unit,
     onRequestOverlay: (Boolean) -> Unit,
@@ -223,6 +235,7 @@ fun FccScreen(
         onSetManualSerial = onSetManualSerial,
         onEnableFcc = onEnableFcc,
         onDisableFcc = onDisableFcc,
+        onSelectFccMode = onSelectFccMode,
         onSetAutoFccMode = onSetAutoFccMode,
         onRequestAccessibility = onRequestAccessibility,
         onRequestOverlay = onRequestOverlay,
@@ -251,6 +264,7 @@ fun FccScreenContent(
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
     onDisableFcc: () -> Unit = {},
+    onSelectFccMode: (FccMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -302,7 +316,8 @@ fun FccScreenContent(
         FccPowerControlCard(
             state = state,
             onEnableFcc = onEnableFcc,
-            onDisableFcc = onDisableFcc
+            onDisableFcc = onDisableFcc,
+            onSelectFccMode = onSelectFccMode
         )
 
         Spacer(Modifier.height(SectionSpacing))
@@ -311,6 +326,14 @@ fun FccScreenContent(
         AutoFccModesCard(
             selectedAutoMode = state.selectedAutoMode,
             isFloatingButtonEnabled = state.isFloatingButtonEnabled,
+            autoModesLocked = state.cellularSession || state.is4gBusy ||
+                state.wirelessOnly || state.fccPath != FccPath.LEGACY,
+            lockReason = when {
+                state.cellularSession || state.is4gBusy -> "Paused while 4G session is active."
+                state.wirelessOnly -> "Unavailable on wireless-only links."
+                state.fccPath != FccPath.LEGACY -> "Legacy TCP links only."
+                else -> null
+            },
             onSetAutoFccMode = onSetAutoFccMode,
             onRequestAccessibility = onRequestAccessibility,
             onRequestOverlay = onRequestOverlay
@@ -457,6 +480,7 @@ private fun FccPowerControlCard(
     state: AppState,
     onEnableFcc: () -> Unit,
     onDisableFcc: () -> Unit,
+    onSelectFccMode: (FccMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cardBorder = if (state.isFccEnabled) StatusGreen.copy(alpha = 0.5f) else BrandOrange.copy(alpha = 0.35f)
@@ -501,11 +525,87 @@ private fun FccPowerControlCard(
             detail = badgeDetail
         )
 
+        if (state.isConnected && !state.isBusy && !state.cellularSession) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DarkBackgroundMid)
+                    .padding(3.dp)
+            ) {
+                for (mode in FccMode.entries) {
+                    val selected = state.fccMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) DarkSurfaceElevated else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(
+                                selected = selected,
+                                enabled = !state.isHardwareBusy,
+                                role = Role.RadioButton
+                            ) { onSelectFccMode(mode) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mode.label,
+                            color = if (selected) BrandCyan else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = when (state.fccMode) {
+                    FccMode.AUTO -> "Auto uses detected firmware routes or the original TCP sequence."
+                    FccMode.NEW_FW -> "New FW uses 21 frames per round, even without a route reply. No CE reset or hold."
+                    FccMode.COMPACT -> "Compact uses 5 frames per round without a background hold."
+                },
+                color = TextMuted,
+                fontSize = 10.5.sp,
+                lineHeight = 14.sp
+            )
+        }
+
+        if (!state.isBusy && state.appliedVia.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Path: ${state.appliedVia}",
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
+            if (state.lastAckSummary.isNotEmpty()) {
+                Text(
+                    text = state.lastAckSummary,
+                    color = TextMuted,
+                    fontSize = 10.5.sp
+                )
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
 
         // Progress display or status message
         if (state.isBusy) {
             ProgressDisplay(progress = state.busyProgress, label = state.message.ifEmpty { "Sending FCC frames in progress..." })
+        } else if (state.cellularSession) {
+            Surface(
+                color = Amber.copy(alpha = 0.15f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "4G session active — FCC is paused. Stop the 4G session on the 4G tab before applying FCC.",
+                    color = Amber,
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         } else if (state.message.isNotEmpty()) {
             Surface(
                 color = DarkBorder.copy(alpha = 0.3f),
@@ -537,7 +637,7 @@ private fun FccPowerControlCard(
             filled = true,
             size = GlowButtonSize.LARGE,
             isLoading = state.isBusy,
-            enabled = !state.isHardwareBusy && !state.isBusy,
+            enabled = !state.isHardwareBusy && !state.isBusy && !state.cellularSession && !state.is4gBusy,
             icon = Icons.Default.Bolt,
             onClick = onEnableFcc,
             modifier = Modifier.fillMaxWidth()
@@ -545,15 +645,24 @@ private fun FccPowerControlCard(
 
         Spacer(Modifier.height(8.dp))
 
-        GlowButton(
-            text = "RESTORE CE REGION (FACTORY DEFAULT)",
-            color = BrandCyan,
-            filled = false,
-            size = GlowButtonSize.LARGE,
-            enabled = !state.isHardwareBusy && !state.isBusy,
-            onClick = onDisableFcc,
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (state.fccPath == FccPath.ROUTED || state.wirelessOnly) {
+            Text(
+                text = "New firmware / wireless route: no CE reset. Power down after testing and check the region on restart.",
+                color = Amber,
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+        } else {
+            GlowButton(
+                text = "RESTORE CE REGION (FACTORY DEFAULT)",
+                color = BrandCyan,
+                filled = false,
+                size = GlowButtonSize.LARGE,
+                enabled = !state.isHardwareBusy && !state.isBusy && !state.cellularSession,
+                onClick = onDisableFcc,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -561,6 +670,8 @@ private fun FccPowerControlCard(
 private fun AutoFccModesCard(
     selectedAutoMode: AutoFccMode?,
     isFloatingButtonEnabled: Boolean,
+    autoModesLocked: Boolean,
+    lockReason: String?,
     onSetAutoFccMode: (AutoFccMode, Boolean) -> Unit,
     onRequestAccessibility: () -> Unit,
     onRequestOverlay: (Boolean) -> Unit,
@@ -590,6 +701,15 @@ private fun AutoFccModesCard(
             )
         }
 
+        if (lockReason != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = lockReason,
+                color = Amber,
+                fontSize = 11.sp
+            )
+        }
+
         Spacer(Modifier.height(10.dp))
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -597,6 +717,7 @@ private fun AutoFccModesCard(
             AutoModeToggle(
                 text = "Auto FCC - Home Point (DJI Fly Text)",
                 checked = selectedAutoMode == AutoFccMode.HOME_POINT_TEXT,
+                enabled = !autoModesLocked || selectedAutoMode == AutoFccMode.HOME_POINT_TEXT,
                 onCheckedChange = { checked ->
                     if (checked) {
                         onRequestAccessibility()
@@ -610,6 +731,7 @@ private fun AutoFccModesCard(
             AutoModeToggle(
                 text = "Auto FCC - Periodic every 10 seconds",
                 checked = selectedAutoMode == AutoFccMode.PERIODIC_10S,
+                enabled = !autoModesLocked || selectedAutoMode == AutoFccMode.PERIODIC_10S,
                 onCheckedChange = { checked ->
                     onSetAutoFccMode(AutoFccMode.PERIODIC_10S, checked)
                 }

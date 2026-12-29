@@ -33,13 +33,13 @@ object WlmProbe {
     private val BIND_PORTS = intArrayOf(7681, 7682, 7683, 7684, 7685, 7690)
 
     /** How long a single bind/response attempt may take. */
-    private const val TIMEOUT_MS = 250
+    private const val TIMEOUT_MS = 600
 
     enum class LinkMode { SDR, TRANSITIONAL, HYBRID, UNKNOWN }
 
     /**
      * Reads the current link mode. Blocks for at most
-     * `BIND_PORTS.size * TIMEOUT_MS` (1.5 s) and returns on the first valid
+     * `BIND_PORTS.size * TIMEOUT_MS` (3.6 s) and returns on the first valid
      * reply.
      */
     fun read(): LinkMode {
@@ -64,7 +64,7 @@ object WlmProbe {
     private fun readOnce(port: Int): Int? {
         var socket: LocalSocket? = null
         return try {
-            // SOCKET_DGRAM matches the service's own transport.
+            // The service answers on a datagram socket.
             socket = LocalSocket(LocalSocket.SOCKET_DGRAM)
             socket.bind(LocalSocketAddress("/duss/mb/0x${Integer.toHexString(port)}", LocalSocketAddress.Namespace.ABSTRACT))
             socket.connect(LocalSocketAddress(SERVICE_ABSTRACT, LocalSocketAddress.Namespace.ABSTRACT))
@@ -78,12 +78,7 @@ object WlmProbe {
             // A valid reply is at least 25 bytes: the 24-byte echo plus the mode.
             val buffer = ByteArray(64)
             val read = socket.inputStream.read(buffer)
-            if (read < 25) return null
-            if ((buffer[0].toInt() and 0xFF) != 0x21) return null
-            if ((buffer[1].toInt() and 0xFF) != 0x12) return null
-            if ((buffer[16].toInt() and 0xFF) != 0x0A) return null
-            if ((buffer[18].toInt() and 0xFF) != 0x51) return null
-            buffer[24].toInt() and 0xFF
+            parseReply(buffer, read)
         } catch (_: IOException) {
             null
         } catch (_: RuntimeException) {
@@ -92,6 +87,19 @@ object WlmProbe {
         } finally {
             try { socket?.close() } catch (_: IOException) {}
         }
+    }
+
+    /**
+     * Validates a raw reply of [read] bytes and returns the link-mode byte, or
+     * null when the reply is too short or does not carry the expected magic.
+     */
+    internal fun parseReply(buffer: ByteArray, read: Int): Int? {
+        if (read < 25) return null
+        if ((buffer[0].toInt() and 0xFF) != 0x21) return null
+        if ((buffer[1].toInt() and 0xFF) != 0x12) return null
+        if ((buffer[16].toInt() and 0xFF) != 0x0A) return null
+        if ((buffer[18].toInt() and 0xFF) != 0x51) return null
+        return buffer[24].toInt() and 0xFF
     }
 
     /** The fixed 24-byte query, parameterised with the bound port. */

@@ -125,20 +125,28 @@ class FccKeepaliveService : Service() {
 
         fun startSelectedMode(context: Context): Boolean =
             try {
-                val mode = AutoFccSelection.load(context)
-                if (mode == null) {
-                    false
-                } else if (
-                    mode == AutoFccMode.HOME_POINT_TEXT &&
-                    !isDjiFlyTextAccessEnabled(context)
-                ) {
+                val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                if (prefs.contains("cellular_aircraft")) {
                     FccViewModel.logServiceEvent(
-                        "AUTO FCC STARTUP: Home Point mode selected, but Accessibility is disabled"
+                        "AUTO FCC STARTUP: skipped while 4G cellular session is active"
                     )
                     false
                 } else {
-                    start(context, mode)
-                    true
+                    val mode = AutoFccSelection.load(context)
+                    if (mode == null) {
+                        false
+                    } else if (
+                        mode == AutoFccMode.HOME_POINT_TEXT &&
+                        !isDjiFlyTextAccessEnabled(context)
+                    ) {
+                        FccViewModel.logServiceEvent(
+                            "AUTO FCC STARTUP: Home Point mode selected, but Accessibility is disabled"
+                        )
+                        false
+                    } else {
+                        start(context, mode)
+                        true
+                    }
                 }
             } catch (e: Exception) {
                 FccViewModel.logServiceEvent(
@@ -582,7 +590,8 @@ class FccKeepaliveService : Service() {
                         interFrameDelayMs = holdProfile.interFrameDelay,
                         interRoundDelayMs = holdProfile.interRoundDelay,
                         readWindowMs = holdProfile.readWindowMs,
-                        port = effectivePort
+                        port = effectivePort,
+                        routeFrames = true
                     )
                 } catch (e: CancellationException) {
                     throw e

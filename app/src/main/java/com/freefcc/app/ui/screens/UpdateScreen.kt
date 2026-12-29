@@ -327,15 +327,16 @@ fun UpdateScreenContent(
                         )
                     }
                 }
-                if (state.updateError.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        state.updateError,
-                        color = StatusRed,
-                        fontSize = 11.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (state.updateError.isNotEmpty()) {
+                Text(
+                    state.updateError,
+                    color = StatusRed,
+                    fontSize = 11.sp,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(8.dp))
             }
 

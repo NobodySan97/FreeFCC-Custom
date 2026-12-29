@@ -215,4 +215,12 @@ class RegionParseTest {
         assertEquals(listOf("00000000000100"), payloads(json))
         assertEquals(listOf(Triple(6, 114, 32)), frameHeaders(json))
     }
+
+    @Test
+    fun compactProfile_writesBothBandsWithoutFlightControllerCommands() {
+        assertEquals(
+            listOf(0, 3, 6, 7, 20).map { v155FccFrames[it] },
+            frames(profileText("fcc_compact.json"))
+        )
+    }
 }

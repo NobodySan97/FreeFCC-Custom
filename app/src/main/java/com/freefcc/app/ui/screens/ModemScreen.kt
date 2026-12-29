@@ -18,12 +18,19 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsInputAntenna
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,9 +38,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.freefcc.app.AppState
+import com.freefcc.app.CellularSession
 import com.freefcc.app.FccViewModel
+import kotlinx.coroutines.delay
 import com.freefcc.app.ui.components.ConnectionStateHeader
 import com.freefcc.app.ui.components.DroneSerialCard
 import com.freefcc.app.ui.components.GlowButton
@@ -76,7 +88,10 @@ fun ModemScreen(
         onSetManualSerial = { serial -> viewModel.setManualSerial(serial) },
         onProbe4gEndpoint = { viewModel.probe4gEndpoint() },
         onCheck4gLink = { viewModel.check4gLink() },
+        onCheck4gLinkMonitor = { viewModel.check4gLink(monitor = true) },
         onSend4gActivationFrames = { viewModel.send4gActivationFrames() },
+        onChange4g = { serial, enable -> viewModel.change4g(serial, enable) },
+        onLaunchDjiFly = { viewModel.launchDjiFly() },
         modifier = modifier
     )
 }
@@ -92,7 +107,10 @@ fun ModemScreen(
     onSetManualSerial: (String) -> Unit,
     onProbe4gEndpoint: () -> Unit,
     onCheck4gLink: () -> Unit = {},
+    onCheck4gLinkMonitor: () -> Unit = {},
     onSend4gActivationFrames: () -> Unit,
+    onChange4g: (String, Boolean) -> Unit = { _, _ -> },
+    onLaunchDjiFly: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     ModemScreenContent(
@@ -102,7 +120,10 @@ fun ModemScreen(
         onSetManualSerial = onSetManualSerial,
         onProbe4gEndpoint = onProbe4gEndpoint,
         onCheck4gLink = onCheck4gLink,
+        onCheck4gLinkMonitor = onCheck4gLinkMonitor,
         onSend4gActivationFrames = onSend4gActivationFrames,
+        onChange4g = onChange4g,
+        onLaunchDjiFly = onLaunchDjiFly,
         modifier = modifier
     )
 }
@@ -120,6 +141,9 @@ fun ModemScreenContent(
     onProbe4gEndpoint: () -> Unit,
     onSend4gActivationFrames: () -> Unit,
     onCheck4gLink: () -> Unit = {},
+    onCheck4gLinkMonitor: () -> Unit = {},
+    onChange4g: (String, Boolean) -> Unit = { _, _ -> },
+    onLaunchDjiFly: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -165,7 +189,9 @@ fun ModemScreenContent(
         // 5. Read-only 4G link-mode check (WlmProbe)
         FourGLinkModeCard(
             state = state,
-            onCheck4gLink = onCheck4gLink
+            onCheck4gLink = onCheck4gLink,
+            onCheck4gLinkMonitor = onCheck4gLinkMonitor,
+            onLaunchDjiFly = onLaunchDjiFly
         )
 
         Spacer(Modifier.height(SectionSpacing))
@@ -178,7 +204,15 @@ fun ModemScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 6. Full Untruncated 4G Message Card
+        // 7. Experimental WA341 4G Session (On / Off + CE Restore)
+        FourGExperimentalWa341Card(
+            state = state,
+            onChange4g = onChange4g
+        )
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 8. Full Untruncated 4G Message Card
         FourGMessageDisplayCard(
             fourGMessage = state.fourGMessage
         )
@@ -285,8 +319,22 @@ private fun FourGEndpointProbeCard(
 private fun FourGLinkModeCard(
     state: AppState,
     onCheck4gLink: () -> Unit,
+    onCheck4gLinkMonitor: () -> Unit,
+    onLaunchDjiFly: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var monitoring by remember { mutableStateOf(false) }
+    var setupExpanded by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(monitoring, lifecycle) {
+        if (monitoring) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                onCheck4gLinkMonitor()
+                delay(10_000)
+            }
+        }
+    }
+
     val linkColor = when {
         state.fourGLinkMode.contains("HYBRID", ignoreCase = true) -> StatusGreen
         state.fourGLinkMode.contains("SDR", ignoreCase = true) -> Amber
@@ -327,7 +375,7 @@ private fun FourGLinkModeCard(
         Spacer(Modifier.height(6.dp))
 
         Text(
-            text = "Reads the radio's actual wireless-link mode (SDR / transitional / HYBRID) without writing anything. Turn on Enhanced Transmission (4G) in DJI Fly.",
+            text = "Use only on the ground with motors off. Reads the radio's wireless-link mode (SDR / transitional / HYBRID) without writing anything.",
             color = TextSecondary,
             fontSize = 11.sp,
             lineHeight = 15.sp
@@ -345,6 +393,144 @@ private fun FourGLinkModeCard(
             enabled = !state.isHardwareBusy && !state.is4gBusy,
             onClick = onCheck4gLink,
             modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Monitor while open (every 10s)",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(checked = monitoring, onCheckedChange = { monitoring = it })
+        }
+
+        TextButton(onClick = { setupExpanded = !setupExpanded }) {
+            Text(if (setupExpanded) "Hide SIM and APN setup" else "SIM and APN setup", color = BrandCyan)
+        }
+        if (setupExpanded) {
+            Text(
+                text = "Fit a supported dongle and active data SIM. In the flight app, open Enhanced Transmission and check the dongle status. If APN settings are available, use the APN and credentials from your carrier. Recheck the link here. Never post SIM or APN credentials.",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            GlowButton(
+                text = "OPEN FLIGHT APP",
+                color = BrandCyan,
+                filled = false,
+                size = GlowButtonSize.COMPACT,
+                onClick = onLaunchDjiFly,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun FourGExperimentalWa341Card(
+    state: AppState,
+    onChange4g: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeSerial = state.manualSerial.ifEmpty { state.aircraftSerial }.trim().uppercase()
+    var confirm by remember(activeSerial) { mutableStateOf<Boolean?>(null) }
+    val valid = CellularSession.validSerial(activeSerial)
+    val conflict = state.selectedAutoMode != null || state.isKeepaliveRunning
+    val enabled = state.isConnected && valid && !conflict && !state.isHardwareBusy && !state.is4gBusy
+
+    GlowCard(
+        borderColor = Amber.copy(alpha = 0.4f),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "EXPERIMENTAL · WA341 4G SESSION",
+                color = Amber,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
+            )
+            StatusBadge(
+                text = if (state.cellularSession) "4G SESSION ACTIVE" else "IDLE",
+                color = if (state.cellularSession) StatusGreen else TextMuted
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            text = when {
+                !state.isConnected -> "Connect to the controller first."
+                conflict -> "Turn off Auto-FCC modes before changing 4G."
+                !valid -> "Enter or probe the full 20-character aircraft serial above. A model code is not enough."
+                state.cellularSession -> "FCC paused for this 4G session. Use the same aircraft to stop it and restore CE."
+                else -> "Activation sets CN region and link control (dbg.wlm_link_ctrl). Stopping clears link control and restores CE."
+            },
+            color = TextSecondary,
+            fontSize = 11.sp,
+            lineHeight = 15.sp
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        GlowButton(
+            text = when {
+                state.is4gBusy -> "WORKING…"
+                state.cellularSession -> "RETRY 4G ON"
+                else -> "TURN 4G ON (WA341)"
+            },
+            color = Amber,
+            filled = false,
+            size = GlowButtonSize.DEFAULT,
+            enabled = enabled,
+            onClick = { confirm = true },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (state.cellularSession) {
+            Spacer(Modifier.height(8.dp))
+            GlowButton(
+                text = "TURN 4G OFF & RESTORE CE",
+                color = StatusRed,
+                filled = false,
+                size = GlowButtonSize.DEFAULT,
+                enabled = enabled,
+                onClick = { confirm = false },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    confirm?.let { turnOn ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(if (turnOn) "Test 4G on WA341?" else "Stop 4G on WA341?") },
+            text = {
+                Text(
+                    "Confirm this is a WA341 with an active dongle, serial ending ${activeSerial.takeLast(4)}, on the ground with motors off. " +
+                        (if (turnOn) "This changes the radio region to CN and can interrupt the link. Use only where permitted."
+                        else "This clears link control, restores the CE region and can interrupt the link.") +
+                        " Check the radio before flight."
+                )
+            },
+            confirmButton = {
+                TextButton(enabled = enabled, onClick = {
+                    confirm = null
+                    onChange4g(activeSerial, turnOn)
+                }) { Text(if (turnOn) "Confirm 4G on" else "Confirm 4G off") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } }
         )
     }
 }

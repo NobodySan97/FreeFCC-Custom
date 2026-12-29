@@ -14,8 +14,8 @@ android {
         applicationId = "com.freefcc.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 105
-        versionName = "1.5.90-beta"
+        versionCode = 106
+        versionName = "1.5.91-beta"
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

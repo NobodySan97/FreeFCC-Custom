@@ -27,8 +27,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -157,8 +159,10 @@ private fun AppRoot(viewModel: FccViewModel) {
     val scope = rememberCoroutineScope()
 
     val entrance = remember { Animatable(0f) }
+    var entranceDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         entrance.animateTo(1f, tween(700, easing = EaseOutCubic))
+        entranceDone = true
     }
 
     Box(
@@ -169,7 +173,11 @@ private fun AppRoot(viewModel: FccViewModel) {
                     listOf(DarkBackground, DarkBackgroundMid, DarkBackground)
                 )
             )
-            .graphicsLayer { alpha = entrance.value }
+            .then(
+                // Drop offscreen alpha layer once the initial fade-in completes.
+                if (entranceDone) Modifier
+                else Modifier.graphicsLayer { alpha = entrance.value }
+            )
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // Side navigation

@@ -89,10 +89,13 @@ verifies controller country state, not physical RF mode or power.
 
 `diagnostic_report` contains the last masked FCC diagnostic report (empty until
 the diagnostic runs), and `aircraft_firmware` the firmware version reported by
-that diagnostic. On aircraft firmware `01.00.0900` (Mini 5 Pro, Avata 360) and
-`01.00.1000` (Mavic 4 Pro) every frame may be sent and acknowledged while the
-aircraft still ignores the region change; an app update alone cannot undo that
-aircraft-side change. Check DJI Fly's transmission graph instead of treating
+that diagnostic. `fcc_path` (`legacy`, `compact`, `routed`), `fcc_mode`
+(`auto`, `new_fw`, `compact`), `applied_via`, `wireless_only`, and
+`cellular_session` reflect the active routing path and 4G session lock state. On
+aircraft firmware `01.00.0900` (Mini 5 Pro, Avata 360) and `01.00.1000` (Mavic
+4 Pro) every frame may be sent and acknowledged while the aircraft still ignores
+the region change; an app update alone cannot undo that aircraft-side change.
+Check DJI Fly's transmission graph instead of treating
 `fcc_sequence_written=true` as confirmation.
 
 The historical `home_point_monitor_*` and `keepalive_*` fields are compatibility

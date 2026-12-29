@@ -57,6 +57,12 @@ class AppForegroundService : Service() {
     private fun applyNotificationAction(action: String?) {
         val selectedMode = AppNotificationActionPolicy.selectedMode(action)
         if (selectedMode != null) {
+            if (getSharedPreferences("freefcc", Context.MODE_PRIVATE).contains("cellular_aircraft")) {
+                FccViewModel.logServiceEvent(
+                    "NOTIFICATION: ${selectedMode.wireValue} blocked while 4G cellular session is active"
+                )
+                return
+            }
             val currentMode = AutoFccSelection.load(this)
             if (
                 currentMode == selectedMode &&

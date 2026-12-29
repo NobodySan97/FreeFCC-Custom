@@ -269,6 +269,10 @@ fun DiagnosticsScreenContent(
                 lineHeight = 15.sp
             )
 
+            if (state.appliedVia.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                InfoRow("FCC Path", state.appliedVia, valueColor = BrandCyan)
+            }
             if (state.aircraftFirmware.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 InfoRow("Aircraft Firmware", state.aircraftFirmware, valueColor = BrandCyan)
@@ -292,7 +296,7 @@ fun DiagnosticsScreenContent(
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = onRunFccDiagnostic,
-                enabled = !state.isRunningDiagnostic && !state.isHardwareBusy,
+                enabled = !state.isRunningDiagnostic && !state.isHardwareBusy && !state.cellularSession,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandOrange)
@@ -576,19 +580,16 @@ fun DiagnosticsScreenContent(
                 ) {
                     LazyColumn(modifier = Modifier.padding(8.dp).fillMaxSize()) {
                         itemsIndexed(
-                            items = displayedLogs,
-                            key = { index, _ -> index }
+                            items = displayedLogs
                         ) { index, entry ->
-                            val color = remember(entry) {
-                                when {
-                                    entry.contains("enabled", true) || entry.contains("connected", true) ||
-                                    entry.contains("restored", true) || entry.contains("received", true) -> StatusGreen
-                                    entry.contains("fail", true) || entry.contains("error", true) -> StatusRed
-                                    entry.contains("Enabling", true) || entry.contains("Disabling", true) ||
-                                    entry.contains("Probing", true) || entry.contains("Querying", true) ||
-                                    entry.contains("Loaded", true) -> Amber
-                                    else -> BrandCyan.copy(0.7f)
-                                }
+                            val color = when {
+                                entry.contains("enabled", true) || entry.contains("connected", true) ||
+                                entry.contains("restored", true) || entry.contains("received", true) -> StatusGreen
+                                entry.contains("fail", true) || entry.contains("error", true) -> StatusRed
+                                entry.contains("Enabling", true) || entry.contains("Disabling", true) ||
+                                entry.contains("Probing", true) || entry.contains("Querying", true) ||
+                                entry.contains("Loaded", true) -> Amber
+                                else -> BrandCyan.copy(0.7f)
                             }
                             if (index > 0) {
                                 HorizontalDivider(color = DarkBorder.copy(0.2f), thickness = 0.5.dp)

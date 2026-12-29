@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.91-beta - 2026-12-29
+
+- **Allineamento completo a Upstream v1.7.5:** Integrati tutti gli aggiornamenti da `upstream/main` (`v1.7.0` → `v1.7.5`) preservando le funzionalità e la UI split di `FreeFCC-Custom` (`Auto FCC` Home Point / 10 s, overlay flottante, LAN API, GPS/LED, 4G mirato).
+- **Routing Nuovo Firmware & Modalità FCC (`FccRouting`, `fcc_compact.json`):** Discovery delle tabelle rotte `0xB8` su WLM e TCP, apprendimento passivo continuo delle rotte dalle telemetrie (`routeLearner`), applicazione per-round con batch instradato una volta per tentativo, contatore sequenza condiviso (`0x1000`), fallback TCP per relay stream su `/duss/mb/0x205` (`isRouterReachable`), selettore `Auto` / `New FW` / `Compact` in `FccScreen` e preparazione servizi controller (`ControllerServices`: `switch_abc` / `blackbox_service`).
+- **Sessione 4G Sperimentale WA341 (`CellularSession`):** Aggiunti controlli On/Off WA341 con dialogo di conferma in `ModemScreen`, monitoraggio periodico a schermo aperto (`check4gLink(monitor)`), guida SIM/APN, finestra `WlmProbe` da 600 ms e ripristino CE allo stop; `is4gEndpointReachable` e `sendFramesUnixAwaitResponse` aggiornati a `SOCK_STREAM` su `/duss/mb/0x205`.
+- **Bugfix & Ottimizzazioni da Audit:**
+  - `FccRuntimeTracker.beginHardwareSession(Int?)` supporta connessioni `wirelessOnly` senza porta TCP; `clearWriteEvidence()` su ripristino CE e pausa 4G impedisce il ripristino spurio di `isFccEnabled`.
+  - Bloccato l'avvio di Auto-FCC da `AppForegroundService`, `FloatingButtonService` e `FccKeepaliveService` mentre è attiva una sessione 4G (`cellular_aircraft`).
+  - Su path legacy, `enableFcc()` esegue comunque il readback post-profilo se `FccCountryRegion.ensure` non aveva ricevuto risposta.
+  - Sostituito `SimpleDateFormat` con `DateTimeFormatter` thread-safe nei log, rimosso il layer offscreen `graphicsLayer` a fine animazione in `MainActivity`, disattivata l'animazione infinita di `FccPowerRingGauge` a riposo, corretta la chiave `LazyColumn` dei log in `DiagnosticsScreen`, reso visibile `updateError` anche con metadati in cache in `UpdateScreen`, azzerato stato download al cambio canale e delegato `performClick()` su `FloatingButtonService`.
+  - Esposti in LAN `/api/status` i campi `fcc_path`, `fcc_mode`, `applied_via`, `wireless_only` e `cellular_session`.
+- **Test:** Integrati i test upstream (`BatchRoutingTest`, `CellularSessionTest`, `ControllerServicesTest`, `DiscoveryLoopbackTest`, `FccRoutingTest`, `ReferenceParityTest`) e aggiunti test di regressione (`52` suite, `401` test verdi).
+
 ## 1.5.90-beta - 2026-12-17
 
 - **Keepalive Radio ogni 2 s (`fcc_keepalive.json`):** Aggiunto il profilo radio-only upstream (4 frame: ingresso service mode, set region FCC, commit, uscita service mode; `rounds=1`, `inter_frame_delay_ms=30`, `read_window_ms=50`, sender `130`, cmd type `32`) reinviato ogni 2 secondi in entrambe le modalità Auto FCC. Caricamento fail-closed (`FCC keepalive profile unavailable`) e lease hardware/porta silenziosi: i tick saltati per lock o porta occupata non disturbano le azioni utente.

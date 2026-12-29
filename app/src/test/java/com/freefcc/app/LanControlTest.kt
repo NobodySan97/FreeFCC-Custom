@@ -79,6 +79,11 @@ class LanControlTest {
             current = AppState(
                 isConnected = true,
                 isFccEnabled = true,
+                fccPath = FccPath.ROUTED,
+                fccMode = FccMode.NEW_FW,
+                appliedVia = "Routed WLM",
+                wirelessOnly = true,
+                cellularSession = false,
                 diagnosticReport = "FCC Diagnostic\nline 2",
                 aircraftFirmware = "01.00.0900"
             ),
@@ -93,6 +98,11 @@ class LanControlTest {
 
         assertTrue(json.contains("\"diagnostic_report\":\"FCC Diagnostic\\nline 2\""))
         assertTrue(json.contains("\"aircraft_firmware\":\"01.00.0900\""))
+        assertTrue(json.contains("\"fcc_path\":\"routed\""))
+        assertTrue(json.contains("\"fcc_mode\":\"new_fw\""))
+        assertTrue(json.contains("\"applied_via\":\"Routed WLM\""))
+        assertTrue(json.contains("\"wireless_only\":true"))
+        assertTrue(json.contains("\"cellular_session\":false"))
         assertTrue(json.contains("\"fcc_enabled\":null"))
         assertTrue(json.contains("\"fcc_sequence_written\":true"))
         assertTrue(json.contains("\"fcc_write_state\":\"written_current_process\""))

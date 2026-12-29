@@ -130,7 +130,13 @@ class FloatingButtonService : Service() {
             y = initialY
         }
 
-        val frameLayout = FrameLayout(this)
+        val frameLayout = object : FrameLayout(this) {
+            override fun performClick(): Boolean {
+                super.performClick()
+                toggleMiniMenu()
+                return true
+            }
+        }
         floatingBgDrawable = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.parseColor("#E6151A20"))
@@ -186,7 +192,7 @@ class FloatingButtonService : Service() {
                         val deltaY = abs(event.rawY - initialTouchY)
                         val duration = System.currentTimeMillis() - touchDownTime
                         if (deltaX < 15 && deltaY < 15 && duration < 350) {
-                            toggleMiniMenu()
+                            v.performClick()
                         } else {
                             prefs.edit()
                                 .putInt(PREF_FLOATING_BUTTON_X, p.x)
@@ -453,6 +459,15 @@ class FloatingButtonService : Service() {
     }
 
     private fun toggleAutoFccHomePoint() {
+        val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+        if (prefs.contains("cellular_aircraft")) {
+            android.widget.Toast.makeText(
+                this,
+                "4G session active — stop 4G in the app before enabling Auto FCC.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         val currentMode = AutoFccSelection.load(this)
         if (currentMode == AutoFccMode.HOME_POINT_TEXT) {
             // Disable Auto FCC

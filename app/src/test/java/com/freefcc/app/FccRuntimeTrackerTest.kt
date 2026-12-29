@@ -226,4 +226,22 @@ class FccRuntimeTrackerTest {
             resolveFccRuntimeStatus("disconnected", false, KeepaliveRuntimeStatus.RUNNING, false)
         )
     }
+
+    @Test
+    fun wirelessOnlySessionAndClearWriteEvidenceWorkWithoutPort() {
+        val tracker = FccRuntimeTracker()
+        tracker.beginHardwareSession(null)
+        assertTrue(tracker.state.value.controllerSessionEstablished)
+        assertNull(tracker.state.value.controllerPort)
+
+        finishAttempt(tracker, success = true, finishedAtMs = 3_000L)
+        assertEquals(3_000L, tracker.state.value.lastSuccessfulWriteAtMs)
+
+        tracker.clearWriteEvidence()
+        assertNull(tracker.state.value.lastSuccessfulWriteAtMs)
+        assertEquals(
+            "connected",
+            resolveFccRuntimeStatus("fcc_written", true, KeepaliveRuntimeStatus.STOPPED, false)
+        )
+    }
 }
