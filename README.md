@@ -64,10 +64,15 @@ On the DJI RC 2, the APK **cannot** be installed from internal storage and the m
 3. Put the microSD card back into the RC 2, swipe down from the top of the screen, tap the SD card notification, select **EXPLORE**, and open your folder.
 4. Install `01_PackageInstaller` and `02_FileManager` (**Continue → Install → Done**; do not open them yet).
 5. **Reboot the controller** so Android registers `01_PackageInstaller`.
-6. Open the SD card folder again (**top notification → EXPLORE**) and install `03_ATVLauncher` (tap **Done**; do not open it yet).
-7. Install `04_Edge Gestures` and tap **OPEN**. Grant its **Accessibility** permission, disable the left gesture, keep only the right edge gesture (**Swipe to the left**), choose **Application**, and select **ATV Launcher**.
-8. Swipe right-to-left from the screen edge to launch **ATV Launcher**, open **Files**, browse to the folder on your microSD card, and install the **FreeFCC Custom** APK.
-9. Launch **FreeFCC Custom** once and grant the requested **Accessibility**, **Overlay**, **Notification**, and **Battery Optimization** exemptions so Auto FCC and the LAN bridge stay alive.
+6. Open the SD card folder again (**top notification → EXPLORE**) and install `03_ATVLauncher` (tap **Done** for now so you don't lose your place before gestures are set up).
+7. Install `04_Edge Gestures` and tap **OPEN**. Grant **all** required permissions and configure it carefully:
+   - Grant **Accessibility Service** permission when prompted (**Settings → Accessibility → Edge Gestures → On**).
+   - Grant **Display over other apps (Overlay)** permission (**Settings → Apps → Edge Gestures → Display over other apps**) — without Overlay permission the edge trigger bar cannot detect swipes.
+   - Set **Battery Optimization** to **Don't optimize / Unrestricted** so the controller does not kill Edge Gestures in the background.
+   - Disable the left edge gesture (so it won't interfere with DJI Fly controls), keep only the right edge gesture active, tap **Swipe to the left**, select **Application**, and choose **ATV Launcher**. (Optionally assign a second gesture such as **Swipe up** → **Back** for easier navigation.)
+8. **Initialize `ATV Launcher` once before using the swipe:** on DJI RC 2, Android keeps a newly installed app in a stopped/uninitialized state until it is launched directly at least once—if you never open it, the Edge Gestures swipe will not open it. Pull down the notification shade → **Settings → Apps → ATV Launcher → Open** (or reopen `03_ATVLauncher` / **Files** from the SD card notification and tap **Open**), accept any initial prompt, then you can return or swipe from the right edge anytime.
+9. Swipe right-to-left from the right edge of the screen to bring up **ATV Launcher**, open **Files**, browse to the folder on your microSD card, and install the **FreeFCC Custom** APK.
+10. Launch **FreeFCC Custom** once and grant the requested **Accessibility**, **Overlay**, **Notification**, and **Battery Optimization** exemptions so Auto FCC and the LAN bridge stay alive.
 
 ### DJI RC Pro / RC Pro 2 / RC Plus (and Note on DJI RC RM330)
 
