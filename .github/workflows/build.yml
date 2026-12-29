@@ -47,7 +47,7 @@ jobs:
           set -o pipefail
           LOG="$RUNNER_TEMP/gradle-build.log"
           for attempt in 1 2 3; do
-            if ./gradlew assembleRelease testDebugUnitTest 2>&1 | tee "$LOG"; then
+            if ./gradlew assembleRelease testDebugUnitTest lintDebug --no-daemon 2>&1 | tee "$LOG"; then
               exit 0
             fi
             if ! grep -q 'Received status code 429' "$LOG" || [ "$attempt" -eq 3 ]; then
@@ -112,8 +112,8 @@ jobs:
         run: |
           if [ -z "$SIGNING_KEYSTORE_B64" ] || [ -z "$SIGNING_STORE_PASSWORD" ] || [ -z "$SIGNING_KEY_ALIAS" ] || [ -z "$SIGNING_KEY_PASSWORD" ]; then
             if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-              # A tag without a signed APK leaves a release without an
-              # app-release.apk, which breaks the in-app updater and the site.
+              # A tag without a signed APK leaves a release without an APK
+              # asset, which breaks in-app updates.
               echo "::error::Signing secrets are missing; refusing to publish an unsigned release." >&2
               exit 1
             fi
@@ -134,7 +134,7 @@ jobs:
           set -o pipefail
           LOG="$RUNNER_TEMP/gradle-release.log"
           for attempt in 1 2 3; do
-            if ./gradlew testDebugUnitTest assembleRelease --no-daemon 2>&1 | tee "$LOG"; then
+            if ./gradlew testDebugUnitTest assembleRelease lintDebug --no-daemon 2>&1 | tee "$LOG"; then
               exit 0
             fi
             if ! grep -q 'Received status code 429' "$LOG" || [ "$attempt" -eq 3 ]; then
@@ -144,26 +144,41 @@ jobs:
             sleep $((attempt * 30))
           done
 
+      - name: Upload APK (manual dispatch)
+        if: github.event_name == 'workflow_dispatch' && steps.secrets.outputs.have_secrets == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
       - name: Publish APK to the release
         if: startsWith(github.ref, 'refs/tags/v') && steps.secrets.outputs.have_secrets == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK" ]; then APK="$(ls app/build/outputs/apk/release/*.apk | head -1)"; fi
+          if [ ! -f "$APK" ]; then
+            APK="$(ls app/build/outputs/apk/release/*.apk 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::No release APK found in app/build/outputs/apk/release/" >&2
+            exit 1
+          fi
 
           NEW_APK="FreeFCC-Custom-${GITHUB_REF_NAME}.apk"
           mv "$APK" "$NEW_APK"
           sha256sum "$NEW_APK" > "${NEW_APK}.sha256"
+          SHA256="$(awk '{print $1}' "${NEW_APK}.sha256")"
 
           echo "Publishing $NEW_APK and checksum to release ${GITHUB_REF_NAME}"
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --clobber
           else
             if [[ "${GITHUB_REF_NAME}" == *"-"* ]]; then
-              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --generate-notes --prerelease
+              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --notes "APK SHA-256: $SHA256" --generate-notes --prerelease
             else
-              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --generate-notes
+              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --notes "APK SHA-256: $SHA256" --generate-notes
             fi
           fi
 
