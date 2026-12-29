@@ -41,14 +41,14 @@ class M3EmpiricalStressTest {
             aircraftModelCode = "WM161",
             aircraftSerial = "1581F4X123456789",
             isFccEnabled = true,
-            message = "FCC frames sent - RF mode unverified; firmware 01.00.0900 may ignore it"
+            message = "FCC frames sent successfully — verify in DJI Fly"
         )
 
         assertTrue(state.isConnected)
         assertTrue(state.isFccEnabled)
         assertEquals("RM510", state.controllerModel)
         assertEquals("1581F4X123456789", state.aircraftSerial)
-        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC ENABLED", resolveFccBadgeTitle(state.isFccEnabled))
         assertEquals("REINVIA RICHIESTA FCC", resolveEnableButtonText(state.isFccEnabled))
     }
 
@@ -301,10 +301,10 @@ class M3EmpiricalStressTest {
         // Step 3: FCC is enabled
         state = state.copy(
             isFccEnabled = true,
-            message = "FCC frames sent - RF mode unverified; firmware 01.00.0900 may ignore it"
+            message = "FCC frames sent successfully — verify in DJI Fly"
         )
         assertTrue(state.isFccEnabled)
-        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC ENABLED", resolveFccBadgeTitle(state.isFccEnabled))
 
         // Step 4: Disconnect occurs (e.g. drone powered off)
         // FCC proof remains in process-local memory, but connection drops
@@ -314,7 +314,7 @@ class M3EmpiricalStressTest {
         )
         assertFalse(state.isConnected)
         assertTrue(state.isFccEnabled) // Proof remains retained in state
-        assertEquals("FCC FRAMES SENT", resolveFccBadgeTitle(state.isFccEnabled))
+        assertEquals("FCC ENABLED", resolveFccBadgeTitle(state.isFccEnabled))
     }
 
     @Test

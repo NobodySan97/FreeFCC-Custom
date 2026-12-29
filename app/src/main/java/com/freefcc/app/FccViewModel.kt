@@ -21,189 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
-
-/**
- * Immutable UI state for the entire app.
- *
- * The ViewModel updates this via copy() and the Compose layer observes it
- * with collectAsStateWithLifecycle(). Every field here represents something
- * the UI needs to render.
- */
-data class AppState(
-    val status: String = "idle",
-    val message: String = "",
-    val isConnected: Boolean = false,
-    // Process-local proof of a completed FCC profile write, never RF readback.
-    val isFccEnabled: Boolean = false,
-    val fccLastWriteAtMs: Long? = null,
-    val is4gBusy: Boolean = false,
-    val cellularSession: Boolean = false,
-    val wirelessOnly: Boolean = false,
-    val fourGMessage: String = "",
-    // Link mode read from the radio's wireless-link service (WlmProbe).
-    val fourGLinkMode: String = "",
-    val isBusy: Boolean = false,
-    val isHardwareBusy: Boolean = false,
-    val busyProgress: Float = 0f,
-    val aircraftSerial: String = "",
-    val manualSerial: String = "",
-    val isProbingSerial: Boolean = false,
-    val aircraftModelCode: String = "",
-    val aircraftModelName: String = "",
-    val aircraftModelVerifiedAtMs: Long? = null,
-    val controllerModel: String = "",
-    val deviceInfo: String = "",
-    val isQueryingInfo: Boolean = false,
-    val isLedBusy: Boolean = false,
-    val ledState: LedState = LedState.UNKNOWN,
-    val ledRawValue: Int? = null,
-    val ledStatus: String = "",
-    val isGpsBusy: Boolean = false,
-    val gpsState: GpsState = GpsState.UNKNOWN,
-    val gpsRawValue: Int? = null,
-    val gpsStatus: String = "",
-    val logMessages: List<String> = emptyList(),
-    // Apply-verdict evidence: what the app may honestly claim after a switch.
-    val fccOutcome: String = "",
-    val fccDetail: String = "",
-    val regionReadback: String = "",
-    val appliedVia: String = "",
-    val fccPath: FccPath = FccPath.LEGACY,
-    val fccMode: FccMode = FccMode.AUTO,
-    val lastAckSummary: String = "",
-    // FCC per-frame diagnostic (copyable for bug reports).
-    val isRunningDiagnostic: Boolean = false,
-    val diagnosticReport: String = "",
-    val aircraftFirmware: String = "",
-    // Update state
-    val updateInfo: UpdateInfo? = null,
-    val isCheckingUpdate: Boolean = false,
-    val updateError: String = "",
-    val isDownloadingUpdate: Boolean = false,
-    val updateDownloadProgress: Float = 0f,
-    val isUpdateDownloaded: Boolean = false,
-    val updateAvailable: Boolean = false,
-    val updateChecked: Boolean = false,
-    val updateChannel: String = "stable",
-    // Keepalive state
-    val isKeepaliveRunning: Boolean = false,
-    val selectedAutoMode: AutoFccMode? = null,
-    // Opt-in LAN diagnostic bridge state
-    val isLanLogStarting: Boolean = false,
-    val lanLogUrl: String = "",
-    val lanLogMessage: String = "",
-    // Floating Overlay Button state
-    val isFloatingButtonEnabled: Boolean = false
-)
-
-enum class FccPath { LEGACY, COMPACT, ROUTED }
-
-/**
- * Builds the `/api/status` JSON snapshot. Pure so tests can assert that
- * diagnostic evidence is exposed without promoting socket-write evidence to
- * a verified RF state.
- */
-internal fun buildLanStatusJson(
-    current: AppState,
-    runtime: FccRuntimeSnapshot,
-    keepaliveRequested: Boolean
-): String = LanJson.objectOf(
-    "ok" to true,
-    "app_version" to FccViewModel.APP_VERSION,
-    "controller_model" to current.controllerModel,
-    "status" to current.status,
-    "message" to current.message,
-    "connected" to current.isConnected,
-    // The proxy exposes no physical RF-region readback. Keep the old
-    // field present but unknown, and publish the actual evidence under
-    // an explicit name.
-    "fcc_enabled" to null,
-    "fcc_sequence_written" to current.isFccEnabled,
-    "fcc_write_state" to if (current.isFccEnabled) "written_current_process" else "unknown",
-    "fcc_last_write_at_ms" to current.fccLastWriteAtMs,
-    "fcc_outcome" to current.fccOutcome,
-    "fcc_detail" to current.fccDetail,
-    "region_readback" to current.regionReadback,
-    "last_ack_summary" to current.lastAckSummary,
-    "fcc_path" to current.fccPath.name.lowercase(Locale.US),
-    "fcc_mode" to current.fccMode.name.lowercase(Locale.US),
-    "applied_via" to current.appliedVia,
-    "wireless_only" to current.wirelessOnly,
-    "cellular_session" to current.cellularSession,
-    "four_g_link_mode" to current.fourGLinkMode,
-    "fcc_last_attempt_succeeded" to runtime.lastAttemptSucceeded,
-    "controller_duml_port" to runtime.controllerPort,
-    "fcc_last_attempt_origin" to runtime.lastApplyAttempt?.origin?.name?.lowercase(Locale.US),
-    "fcc_last_attempt_outcome" to runtime.lastApplyAttempt?.outcome?.name?.lowercase(Locale.US),
-    "fcc_last_attempt_port" to runtime.lastApplyAttempt?.port,
-    "fcc_last_attempt_expected_writes" to runtime.lastApplyAttempt?.expectedWrites,
-    "fcc_last_attempt_flushed_writes" to runtime.lastApplyAttempt?.flushedWrites,
-    "fcc_last_attempt_matching_acks" to runtime.lastApplyAttempt?.matchingAcks,
-    "fcc_last_attempt_started_at_ms" to runtime.lastApplyAttempt?.startedAtMs,
-    "fcc_last_attempt_finished_at_ms" to runtime.lastApplyAttempt?.finishedAtMs,
-    "fcc_auto_home_point_observed_at_ms" to runtime.lastAutomaticApplyAttempt?.homePointObservedAtMs,
-    "fcc_auto_attempt_outcome" to runtime.lastAutomaticApplyAttempt?.outcome?.name?.lowercase(Locale.US),
-    "fcc_auto_attempt_port" to runtime.lastAutomaticApplyAttempt?.port,
-    "fcc_auto_attempt_flushed_writes" to runtime.lastAutomaticApplyAttempt?.flushedWrites,
-    "fcc_auto_attempt_expected_writes" to runtime.lastAutomaticApplyAttempt?.expectedWrites,
-    "fcc_auto_attempt_matching_acks" to runtime.lastAutomaticApplyAttempt?.matchingAcks,
-    "auto_fcc" to (current.selectedAutoMode != null && !current.cellularSession),
-    "selected_auto_mode" to current.selectedAutoMode?.wireValue,
-    "keepalive_running" to current.isKeepaliveRunning,
-    "keepalive_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
-    "keepalive_requested" to keepaliveRequested,
-    "home_point_monitor_running" to current.isKeepaliveRunning,
-    "home_point_monitor_requested" to keepaliveRequested,
-    "home_point_monitor_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
-    "home_point_monitor_error" to runtime.error,
-    "hardware_busy" to current.isHardwareBusy,
-    "led_busy" to current.isLedBusy,
-    "led_state" to current.ledState.name.lowercase(Locale.US),
-    "led_value" to current.ledRawValue,
-    "led_status" to current.ledStatus,
-    "gps_busy" to current.isGpsBusy,
-    "gps_state" to current.gpsState.name.lowercase(Locale.US),
-    "gps_value" to current.gpsRawValue,
-    "gps_status" to current.gpsStatus,
-    "aircraft_serial" to current.aircraftSerial,
-    "aircraft_model_code" to current.aircraftModelCode,
-    "aircraft_model_name" to current.aircraftModelName,
-    "aircraft_model_verified_at_ms" to current.aircraftModelVerifiedAtMs,
-    "aircraft_firmware" to current.aircraftFirmware,
-    "device_info" to current.deviceInfo,
-    "diagnostic_report" to current.diagnosticReport,
-    "four_g_message" to current.fourGMessage,
-    "update_available" to current.updateAvailable,
-    "update_downloading" to current.isDownloadingUpdate,
-    "update_progress" to current.updateDownloadProgress
-)
-
-internal data class FourGIdentity(
-    val payloadSerial: String,
-    val modelCode: String?
-)
-
-private class LanWriteLease(
-    private val hardwareLease: HardwareLock.Lease,
-    private val releaseLedGate: () -> Unit
-) : AutoCloseable {
-    private val closed = AtomicBoolean(false)
-
-    override fun close() {
-        if (closed.compareAndSet(false, true)) {
-            hardwareLease.close()
-            releaseLedGate()
-        }
-    }
-}
 
 /**
  * Manages all app state and business logic.
@@ -261,41 +84,10 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             }
         )
 
-        private val LAN_COMMANDS = listOf(
-            "ping",
-            "connect",
-            "fcc_enable",
-            "keepalive_start",
-            "keepalive_stop",
-            "home_point_wait_start",
-            "home_point_wait_stop",
-            "led_read",
-            "led_on",
-            "led_off",
-            "gps_read",
-            "gps_on",
-            "gps_off",
-            "device_info",
-            "serial_probe",
-            "four_g_probe",
-            "four_g_activate",
-            "update_check",
-            "update_download",
-            "launch_dji_fly",
-            "duml_send",
-            "duml_request",
-            "duml_capture",
-            "wire_exchange",
-            "local_socket_inventory",
-            "logcat_capture"
-        )
-
         private val LOG_TIME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
         private val DIAGNOSTIC_TIME_FORMATTER: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
-        private val PERSISTED_TIME_FORMATTER: DateTimeFormatter =
-            DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss", Locale.getDefault())
         private val FULL_SERIAL_PATTERN = Regex("^1581[0-9A-Z]{12,18}$")
         private val MODEL_CODE_PATTERN = Regex("^W[AM][0-9]{3}[A-Z]?$")
 
@@ -422,7 +214,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                                 runtime.error
                             runtime.keepaliveStatus == KeepaliveRuntimeStatus.STOPPED &&
                                 runtime.lastAutomaticApplyAttempt?.outcome == FccApplyOutcome.ALL_WRITES_FLUSHED ->
-                                "FCC frames sent after Home Point — $FCC_FRAMES_SENT_UNVERIFIED"
+                                "FCC applied at Home Point — check DJI Fly"
                             else -> message
                         },
                         status = resolveFccRuntimeStatus(
@@ -496,11 +288,11 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             copy(
                 gpsState = cachedGps?.first?.state ?: gpsState,
                 gpsRawValue = cachedGps?.first?.rawValue ?: gpsRawValue,
-                gpsStatus = cachedGps?.let { persistedStatus("Last verified", gpsLabel(it.first), it.second) }
+                gpsStatus = cachedGps?.let { FccControlFormatters.persistedStatus("Last verified", FccControlFormatters.gpsLabel(it.first), it.second) }
                     ?: gpsStatus,
                 ledState = cachedLed?.first?.state ?: ledState,
                 ledRawValue = cachedLed?.first?.rawValue ?: ledRawValue,
-                ledStatus = cachedLed?.let { persistedStatus("Last verified", ledLabel(it.first), it.second) }
+                ledStatus = cachedLed?.let { FccControlFormatters.persistedStatus("Last verified", FccControlFormatters.ledLabel(it.first), it.second) }
                     ?: ledStatus
             )
         }
@@ -549,31 +341,6 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             .putInt(PREF_LED_RAW, readback.rawValue)
             .putLong(PREF_LED_AT, verifiedAtMs)
             .apply()
-    }
-
-    private fun persistedStatus(prefix: String, label: String, verifiedAtMs: Long): String {
-        val timestamp = if (verifiedAtMs > 0L) {
-            PERSISTED_TIME_FORMATTER.format(
-                Instant.ofEpochMilli(verifiedAtMs).atZone(ZoneId.systemDefault())
-            )
-        } else {
-            "unknown time"
-        }
-        return "$prefix $label at $timestamp"
-    }
-
-    private fun gpsLabel(readback: GpsReadback): String = when (readback.state) {
-        GpsState.ON -> "ON"
-        GpsState.OFF -> "OFF"
-        GpsState.UNEXPECTED -> "UNEXPECTED (0x%02X)".format(Locale.US, readback.rawValue)
-        GpsState.UNKNOWN -> "UNKNOWN"
-    }
-
-    private fun ledLabel(readback: LedReadback): String = when (readback.state) {
-        LedState.ON -> "ON"
-        LedState.OFF -> "OFF"
-        LedState.PARTIAL -> "PARTIAL (0x%02X)".format(Locale.US, readback.rawValue)
-        LedState.UNKNOWN -> "UNKNOWN"
     }
 
     /**
@@ -639,7 +406,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     runtime.keepaliveStatus == KeepaliveRuntimeStatus.FAILED ->
                         runtime.error ?: "Auto FCC failed. Start the preferred mode again."
                     runtime.lastSuccessfulWriteAtMs != null ->
-                        "FCC frames sent — $FCC_FRAMES_SENT_UNVERIFIED"
+                        FCC_FRAMES_SENT_UNVERIFIED
                     else -> ""
                 }
             )
@@ -1039,7 +806,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     FccHaptics.vibrateSuccess(app)
                     val message = when (outcome) {
                         ApplyOutcome.VERIFIED -> "FCC region confirmed - ${verdict.detail}"
-                        ApplyOutcome.SENT -> "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED (${verdict.detail})"
+                        ApplyOutcome.SENT -> "$FCC_FRAMES_SENT_UNVERIFIED (${verdict.detail})"
                         ApplyOutcome.MISMATCH -> "FCC frames sent, but ${verdict.detail} - RF mode not confirmed"
                         ApplyOutcome.FAILED -> "FCC switch failed - ${verdict.detail}"
                     }
@@ -1112,7 +879,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             autoStartMode?.let { mode ->
                 if (startKeepalive(mode)) {
-                    log("FCC frames sent - started Auto FCC: ${mode.wireValue} ($FCC_FRAMES_SENT_UNVERIFIED)")
+                    log("FCC enabled — started Auto FCC: ${mode.wireValue}")
                 } else {
                     log("FCC frames sent but Auto FCC (${mode.wireValue}) could not start")
                 }
@@ -1259,7 +1026,8 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     label to if (payload == null || payload.isEmpty()) {
                         "no response"
                     } else {
-                        firmwareVersionFrom(payload)?.let { "Firmware: $it" } ?: "Incomplete version reply"
+                        FccControlFormatters.firmwareVersionFrom(payload)?.let { "Firmware: $it" }
+                            ?: "Incomplete version reply"
                     }
                 }
                 val aircraftFirmwareFromDiagnostic = versions.firstOrNull { it.first == "Aircraft FC" }
@@ -1885,7 +1653,11 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     gpsState = cached?.first?.state ?: GpsState.UNKNOWN,
                     gpsRawValue = cached?.first?.rawValue,
                     gpsStatus = cached?.let {
-                        persistedStatus("$unavailableMessage; last verified", gpsLabel(it.first), it.second)
+                        FccControlFormatters.persistedStatus(
+                            "$unavailableMessage; last verified",
+                            FccControlFormatters.gpsLabel(it.first),
+                            it.second
+                        )
                     } ?: unavailableMessage
                 )
             }
@@ -1894,7 +1666,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         }
 
         val verifiedAtMs = System.currentTimeMillis()
-        val label = gpsLabel(readback)
+        val label = FccControlFormatters.gpsLabel(readback)
         persistGpsReadback(readback, verifiedAtMs)
         update {
             copy(
@@ -2108,7 +1880,11 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     ledState = cached?.first?.state ?: LedState.UNKNOWN,
                     ledRawValue = cached?.first?.rawValue,
                     ledStatus = cached?.let {
-                        persistedStatus("$unavailableMessage; last verified", ledLabel(it.first), it.second)
+                        FccControlFormatters.persistedStatus(
+                            "$unavailableMessage; last verified",
+                            FccControlFormatters.ledLabel(it.first),
+                            it.second
+                        )
                     } ?: unavailableMessage
                 )
             }
@@ -2117,7 +1893,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         }
 
         val verifiedAtMs = System.currentTimeMillis()
-        val label = ledLabel(readback)
+        val label = FccControlFormatters.ledLabel(readback)
         persistLedReadback(readback, verifiedAtMs)
         update {
             copy(
@@ -2301,8 +2077,8 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     return@runOnIO
                 }
 
-                val info = formatVersionResponse(response)
-                val firmware = firmwareVersionFrom(response)
+                val info = FccControlFormatters.formatVersionResponse(response)
+                val firmware = FccControlFormatters.firmwareVersionFrom(response)
                 update {
                     copy(
                         isQueryingInfo = false,
@@ -2731,495 +2507,42 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // --- LAN control API ---
 
+    private val lanRouter = LanCommandRouter(
+        transport = transport,
+        lanDiagnosticBusy = lanDiagnosticBusy,
+        beginHardwareOp = ::beginHardwareOp,
+        beginLanWrite = ::beginLanWrite,
+        isConnected = { _state.value.isConnected },
+        isKeepaliveRunning = { _state.value.isKeepaliveRunning },
+        isDownloadingUpdate = { _state.value.isDownloadingUpdate },
+        hasUpdateInfo = { _state.value.updateInfo != null },
+        onConnect = { connect() },
+        onEnableFcc = { enableFcc() },
+        onStartKeepalive = { startKeepalive() },
+        onStopKeepalive = { stopKeepalive() },
+        onRefreshLedState = { refreshLedState() },
+        onSetLed = { on -> setLed(on) },
+        onRefreshGpsState = { refreshGpsState() },
+        onSetGps = { on -> setGps(on) },
+        onQueryDeviceInfo = { queryDeviceInfo() },
+        onProbeSerial = { probeSerial() },
+        onProbe4g = { probe4gEndpoint() },
+        onActivate4g = { send4gActivationFrames() },
+        onCheckForUpdates = { checkForUpdates(force = true) },
+        onDownloadUpdate = { downloadUpdate() },
+        onLaunchDjiFly = { launchDjiFly() },
+        onStartLogcatCapture = ::startLogcatCapture,
+        log = ::log
+    )
+
     private fun lanStatusJson(): String = buildLanStatusJson(
         current = _state.value,
         runtime = FccRuntime.tracker.state.value,
         keepaliveRequested = FccKeepaliveService.isRunningFlagSet(app)
     )
 
-    private fun handleLanCommand(params: Map<String, String>): NetworkApiResponse {
-        val command = params["command"]?.trim()?.lowercase(Locale.US)
-            ?: return lanError(400, "missing_command")
-
-        if (command == "help") {
-            return NetworkApiResponse(
-                200,
-                LanJson.objectOf(
-                    "ok" to true,
-                    "commands" to LAN_COMMANDS,
-                    "raw_duml_parameters" to listOf(
-                        "sender (default 0x2a)",
-                        "dst",
-                        "cmd_set",
-                        "cmd_id",
-                        "cmd_type (default 0x40)",
-                        "payload (hex)",
-                        "port (default 40009)",
-                        "timeout_ms (duml_request)",
-                        "wrapper=true|false (duml_send only)",
-                        "duration_ms=100..10000 (duml_capture)",
-                        "max_frames=1..128 (duml_capture)",
-                        "wire_hex, duration_ms, max_bytes (wire_exchange)",
-                        "duration_ms=1000..120000 (logcat_capture, default 60000)"
-                    )
-                )
-            )
-        }
-
-        log("LAN command received: $command")
-        return try {
-            when (command) {
-                "ping" -> NetworkApiResponse(
-                    200,
-                    LanJson.objectOf("ok" to true, "command" to command, "reply" to "pong")
-                )
-                "connect" -> acceptedHardware(command) { connect() }
-                "fcc_enable" -> acceptedHardware(command, requireConnected = true) { enableFcc() }
-                "keepalive_start" -> if (!_state.value.isConnected) {
-                    lanError(412, "controller_not_connected")
-                } else {
-                    acceptedBoolean(command, startKeepalive(), "monitor_start_failed")
-                }
-                "keepalive_stop" -> accepted(command) { stopKeepalive() }
-                "home_point_wait_start" -> if (!_state.value.isConnected) {
-                    lanError(412, "controller_not_connected")
-                } else {
-                    acceptedBoolean(command, startKeepalive(), "monitor_start_failed")
-                }
-                "home_point_wait_stop" -> accepted(command) { stopKeepalive() }
-                "led_read" -> acceptedBoolean(command, refreshLedState(), "led_busy")
-                "led_on" -> acceptedBoolean(command, setLed(true), "led_busy")
-                "led_off" -> acceptedBoolean(command, setLed(false), "led_busy")
-                "gps_read" -> acceptedBoolean(command, refreshGpsState(), "gps_busy")
-                "gps_on" -> acceptedBoolean(command, setGps(true), "gps_busy")
-                "gps_off" -> acceptedBoolean(command, setGps(false), "gps_busy")
-                "device_info" -> acceptedHardware(command, requireConnected = true) { queryDeviceInfo() }
-                "serial_probe" -> acceptedHardware(command, requireConnected = false) { probeSerial() }
-                "four_g_probe" -> accepted(command) { probe4gEndpoint() }
-                "four_g_activate" -> acceptedHardware(command, requireConnected = false) { send4gActivationFrames() }
-                "update_check" -> accepted(command) { checkForUpdates(force = true) }
-                "update_download" -> when {
-                    _state.value.isDownloadingUpdate -> lanError(409, "update_download_busy")
-                    _state.value.updateInfo == null -> lanError(412, "update_not_checked")
-                    else -> accepted(command) { downloadUpdate() }
-                }
-                "launch_dji_fly" -> accepted(command) { launchDjiFly() }
-                "duml_send" -> handleLanDuml(params, expectResponse = false)
-                "duml_request" -> handleLanDuml(params, expectResponse = true)
-                "duml_capture" -> handleLanDumlCapture(params)
-                "wire_exchange" -> handleLanWireExchange(params)
-                "local_socket_inventory" -> handleLocalSocketInventory()
-                "logcat_capture" -> acceptedBoolean(
-                    command,
-                    startLogcatCapture(params),
-                    "logcat_capture_busy"
-                )
-                else -> lanError(400, "unknown_command")
-            }
-        } catch (e: IllegalArgumentException) {
-            lanError(400, e.message ?: "invalid_parameters")
-        }
-    }
-
-    private fun handleLocalSocketInventory(): NetworkApiResponse {
-        if (_state.value.isKeepaliveRunning) {
-            return lanError(409, "auto_fcc_running")
-        }
-        val hardwareLease = beginHardwareOp() ?: return lanError(409, "hardware_busy")
-        return try {
-            val result = LocalSocketInventory.capture()
-            log(
-                "Local socket inventory: ${result.tcpListenerPorts.size} TCP listeners, " +
-                    "${result.unixSocketNames.size} named Unix sockets, " +
-                    "complete=${result.complete} in ${result.durationMs}ms"
-            )
-            NetworkApiResponse(200, LanJson.objectOf(*result.asJsonFields()))
-        } finally {
-            hardwareLease.close()
-        }
-    }
-
-    private fun accepted(command: String, action: () -> Unit): NetworkApiResponse {
-        action()
-        return NetworkApiResponse(
-            202,
-            LanJson.objectOf("ok" to true, "command" to command, "state" to "accepted")
-        )
-    }
-
-    private fun acceptedHardware(
-        command: String,
-        requireConnected: Boolean = false,
-        action: () -> Boolean
-    ): NetworkApiResponse {
-        if (requireConnected && !_state.value.isConnected) {
-            return lanError(412, "controller_not_connected")
-        }
-        return acceptedBoolean(command, action(), "hardware_busy")
-    }
-
-    private fun acceptedBoolean(command: String, accepted: Boolean, error: String): NetworkApiResponse =
-        if (accepted) {
-            NetworkApiResponse(
-                202,
-                LanJson.objectOf("ok" to true, "command" to command, "state" to "accepted")
-            )
-        } else {
-            lanError(409, error)
-        }
-
-    private fun handleLanDuml(
-        params: Map<String, String>,
-        expectResponse: Boolean
-    ): NetworkApiResponse {
-        val sender = LanCommandCodec.optionalByte(params, "sender", 0x2A)
-        val destination = LanCommandCodec.requiredByte(params, "dst")
-        val cmdSet = LanCommandCodec.requiredByte(params, "cmd_set")
-        val cmdId = LanCommandCodec.requiredByte(params, "cmd_id")
-        val cmdType = LanCommandCodec.optionalByte(params, "cmd_type", 0x40)
-        val payload = LanCommandCodec.optionalHex(params)
-        val port = LanCommandCodec.optionalPort(params)
-        val timeoutMs = LanCommandCodec.optionalTimeout(params)
-        val wrapper = LanCommandCodec.optionalBoolean(params, "wrapper")
-        require(!expectResponse || !wrapper) { "wrapped_response_not_supported" }
-
-        val request = DumlBuilder().buildFrame(
-            DumlFrame(
-                sender = sender,
-                cmdType = cmdType,
-                cmdSet = cmdSet,
-                cmdId = cmdId,
-                dst = destination,
-                payload = payload
-            )
-        )
-        val wireRequest = if (wrapper) Profiles.wrapFrame(request) else request
-        val requestHex = LanCommandCodec.bytesToHex(request)
-        if (!lanDiagnosticBusy.compareAndSet(false, true)) {
-            return lanError(409, "diagnostic_busy")
-        }
-        val writeLease = beginLanWrite()
-        if (writeLease == null) {
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "hardware_busy")
-        }
-        val portLease = if (port == DumlTransport.PORT_LED) {
-            Port40007Lock.acquireForExternalBlocking()
-        } else {
-            null
-        }
-        if (port == DumlTransport.PORT_LED && portLease == null) {
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "port_40007_busy")
-        }
-        val sessionLease = DumlPortSessionLock.tryBegin(port)
-        if (sessionLease == null) {
-            portLease?.let(Port40007Lock::releaseFromLed)
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "duml_port_busy")
-        }
-
-        val commandLabel = "%02x:%02x".format(Locale.US, cmdSet, cmdId)
-        log(
-            "LAN DUML ${if (expectResponse) "request" else "send"} $commandLabel " +
-                "dst=%02x port=$port payload=${LanCommandCodec.bytesToHex(payload)}"
-                    .format(Locale.US, destination)
-        )
-
-        return try {
-            if (!expectResponse) {
-                val sent = transport.sendFrame(
-                    frame = wireRequest,
-                    readWindowMs = timeoutMs,
-                    port = port,
-                    onWriteFlushed = writeLease::close
-                )
-                if (sent) {
-                    log("LAN DUML send $commandLabel completed")
-                    NetworkApiResponse(
-                        200,
-                        LanJson.objectOf(
-                            "ok" to true,
-                            "command" to "duml_send",
-                            "request_hex" to requestHex,
-                            "wire_hex" to LanCommandCodec.bytesToHex(wireRequest),
-                            "port" to port
-                        )
-                    )
-                } else {
-                    log("LAN DUML send $commandLabel failed")
-                    lanError(502, "send_failed", requestHex)
-                }
-            } else {
-                val startedAt = System.currentTimeMillis()
-                val exchange = transport.sendAndReceiveRaw(
-                    frame = request,
-                    readWindowMs = timeoutMs,
-                    port = port,
-                    autoDetectPort = false,
-                    onWriteFlushed = writeLease::close
-                )
-                val elapsedMs = System.currentTimeMillis() - startedAt
-                val responseHex = exchange.responseFrame?.let(LanCommandCodec::bytesToHex)
-                val responsePayload = exchange.validatedPayload
-                val unmatchedHex = exchange.lastCompleteUnmatchedFrame
-                    ?.let(LanCommandCodec::bytesToHex)
-                val partialHex = exchange.partialTail?.let(LanCommandCodec::bytesToHex)
-
-                when {
-                    !exchange.writeCompleted -> {
-                        log("LAN DUML request $commandLabel write failed at ${exchange.failureStage}")
-                        NetworkApiResponse(
-                            502,
-                            LanJson.objectOf(
-                                "ok" to false,
-                                "command" to "duml_request",
-                                "error" to "send_failed",
-                                "failure_stage" to exchange.failureStage,
-                                "request_hex" to requestHex,
-                                "port" to port,
-                                "elapsed_ms" to elapsedMs
-                            )
-                        )
-                    }
-                    exchange.matchedFrame == null &&
-                        exchange.lastCompleteUnmatchedFrame == null &&
-                        exchange.partialTail == null -> {
-                        log("LAN DUML request $commandLabel timed out after ${elapsedMs}ms")
-                        NetworkApiResponse(
-                            504,
-                            LanJson.objectOf(
-                                "ok" to false,
-                                "command" to "duml_request",
-                                "error" to "no_response",
-                                "request_hex" to requestHex,
-                                "port" to port,
-                                "elapsed_ms" to elapsedMs
-                            )
-                        )
-                    }
-                    exchange.matchedFrame == null || responsePayload == null -> {
-                        log("LAN DUML request $commandLabel returned evidence but no matching response")
-                        NetworkApiResponse(
-                            502,
-                            LanJson.objectOf(
-                                "ok" to false,
-                                "command" to "duml_request",
-                                "error" to "no_matching_response",
-                                "request_hex" to requestHex,
-                                "response_hex" to responseHex,
-                                "last_unmatched_hex" to unmatchedHex,
-                                "partial_tail_hex" to partialHex,
-                                "port" to port,
-                                "elapsed_ms" to elapsedMs
-                            )
-                        )
-                    }
-                    else -> {
-                        val payloadHex = LanCommandCodec.bytesToHex(responsePayload)
-                        log("LAN DUML response $commandLabel payload=$payloadHex")
-                        NetworkApiResponse(
-                            200,
-                            LanJson.objectOf(
-                                "ok" to true,
-                                "command" to "duml_request",
-                                "request_hex" to requestHex,
-                                "response_hex" to responseHex,
-                                "payload_hex" to payloadHex,
-                                "last_unmatched_hex" to unmatchedHex,
-                                "partial_tail_hex" to partialHex,
-                                "port" to port,
-                                "elapsed_ms" to elapsedMs
-                            )
-                        )
-                    }
-                }
-            }
-        } finally {
-            sessionLease.close()
-            portLease?.let(Port40007Lock::releaseFromLed)
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-        }
-    }
-
-    private fun handleLanDumlCapture(params: Map<String, String>): NetworkApiResponse {
-        val port = LanCommandCodec.optionalPort(params)
-        val durationMs = LanCommandCodec.optionalCaptureDuration(params)
-        val maxFrames = LanCommandCodec.optionalCaptureMaxFrames(params)
-        if (!lanDiagnosticBusy.compareAndSet(false, true)) {
-            return lanError(409, "diagnostic_busy")
-        }
-        log("LAN DUML capture started: port=$port duration=${durationMs}ms max=$maxFrames")
-        val portLease = if (port == DumlTransport.PORT_LED) {
-            Port40007Lock.acquireForExternalBlocking()
-        } else {
-            null
-        }
-        if (port == DumlTransport.PORT_LED && portLease == null) {
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "port_40007_busy")
-        }
-        val sessionLease = DumlPortSessionLock.tryBegin(port)
-        if (sessionLease == null) {
-            portLease?.let(Port40007Lock::releaseFromLed)
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "duml_port_busy")
-        }
-
-        return try {
-            val frames = transport.captureFrames(
-                durationMs = durationMs,
-                maxFrames = maxFrames,
-                port = port
-            )
-            val decoded = frames.map { frame ->
-                val totalLength = frame.size
-                linkedMapOf<String, Any?>(
-                    "hex" to LanCommandCodec.bytesToHex(frame),
-                    "length" to totalLength,
-                    "sender" to "0x%02x".format(Locale.US, frame[4].toInt() and 0xFF),
-                    "dst" to "0x%02x".format(Locale.US, frame[5].toInt() and 0xFF),
-                    "seq" to ((frame[6].toInt() and 0xFF) or ((frame[7].toInt() and 0xFF) shl 8)),
-                    "cmd_type" to "0x%02x".format(Locale.US, frame[8].toInt() and 0xFF),
-                    "cmd_set" to "0x%02x".format(Locale.US, frame[9].toInt() and 0xFF),
-                    "cmd_id" to "0x%02x".format(Locale.US, frame[10].toInt() and 0xFF),
-                    "payload_hex" to if (totalLength > 13) {
-                        LanCommandCodec.bytesToHex(frame.copyOfRange(11, totalLength - 2))
-                    } else {
-                        ""
-                    }
-                )
-            }
-            log("LAN DUML capture completed: ${frames.size} frame(s)")
-            NetworkApiResponse(
-                200,
-                LanJson.objectOf(
-                    "ok" to true,
-                    "command" to "duml_capture",
-                    "port" to port,
-                    "duration_ms" to durationMs,
-                    "captured" to frames.size,
-                    "frames" to decoded
-                )
-            )
-        } finally {
-            sessionLease.close()
-            portLease?.let(Port40007Lock::releaseFromLed)
-            lanDiagnosticBusy.set(false)
-        }
-    }
-
-    private fun handleLanWireExchange(params: Map<String, String>): NetworkApiResponse {
-        val wire = LanCommandCodec.requiredWireHex(params)
-        val port = LanCommandCodec.optionalPort(params)
-        val durationMs = LanCommandCodec.optionalCaptureDuration(params)
-        val maxBytes = LanCommandCodec.optionalMaxBytes(params)
-        if (!lanDiagnosticBusy.compareAndSet(false, true)) {
-            return lanError(409, "diagnostic_busy")
-        }
-        val writeLease = beginLanWrite()
-        if (writeLease == null) {
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "hardware_busy")
-        }
-        val portLease = if (port == DumlTransport.PORT_LED) {
-            Port40007Lock.acquireForExternalBlocking()
-        } else {
-            null
-        }
-        if (port == DumlTransport.PORT_LED && portLease == null) {
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "port_40007_busy")
-        }
-        val sessionLease = DumlPortSessionLock.tryBegin(port)
-        if (sessionLease == null) {
-            portLease?.let(Port40007Lock::releaseFromLed)
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-            return lanError(409, "duml_port_busy")
-        }
-
-        log("LAN wire exchange started: port=$port tx=${wire.size}B window=${durationMs}ms max=$maxBytes")
-        return try {
-            val startedAt = System.currentTimeMillis()
-            val exchange = transport.exchangeWire(
-                wire = wire,
-                durationMs = durationMs,
-                maxBytes = maxBytes,
-                port = port,
-                onWriteFlushed = writeLease::close
-            )
-            val elapsedMs = System.currentTimeMillis() - startedAt
-            if (!exchange.writeCompleted) {
-                log("LAN wire exchange write failed at ${exchange.failureStage}")
-                NetworkApiResponse(
-                    502,
-                    LanJson.objectOf(
-                        "ok" to false,
-                        "command" to "wire_exchange",
-                        "error" to "send_failed",
-                        "failure_stage" to exchange.failureStage,
-                        "port" to port,
-                        "request_hex" to LanCommandCodec.bytesToHex(wire),
-                        "elapsed_ms" to elapsedMs
-                    )
-                )
-            } else if (exchange.failureStage == "read") {
-                log("LAN wire exchange read failed after ${exchange.responseBytes.size}B")
-                NetworkApiResponse(
-                    502,
-                    LanJson.objectOf(
-                        "ok" to false,
-                        "command" to "wire_exchange",
-                        "error" to "read_failed",
-                        "failure_stage" to exchange.failureStage,
-                        "termination" to exchange.termination?.name?.lowercase(Locale.US),
-                        "truncated" to true,
-                        "port" to port,
-                        "request_hex" to LanCommandCodec.bytesToHex(wire),
-                        "response_hex" to LanCommandCodec.bytesToHex(exchange.responseBytes),
-                        "response_bytes" to exchange.responseBytes.size,
-                        "elapsed_ms" to elapsedMs
-                    )
-                )
-            } else {
-                log("LAN wire exchange completed: rx=${exchange.responseBytes.size}B elapsed=${elapsedMs}ms")
-                NetworkApiResponse(
-                    200,
-                    LanJson.objectOf(
-                        "ok" to true,
-                        "command" to "wire_exchange",
-                        "port" to port,
-                        "request_hex" to LanCommandCodec.bytesToHex(wire),
-                        "response_hex" to LanCommandCodec.bytesToHex(exchange.responseBytes),
-                        "response_bytes" to exchange.responseBytes.size,
-                        "termination" to exchange.termination?.name?.lowercase(Locale.US),
-                        "truncated" to (exchange.termination == WireReadTermination.MAX_BYTES),
-                        "elapsed_ms" to elapsedMs
-                    )
-                )
-            }
-        } finally {
-            sessionLease.close()
-            portLease?.let(Port40007Lock::releaseFromLed)
-            writeLease.close()
-            lanDiagnosticBusy.set(false)
-        }
-    }
-
-    private fun lanError(code: Int, error: String, requestHex: String? = null): NetworkApiResponse =
-        NetworkApiResponse(
-            code,
-            if (requestHex == null) {
-                LanJson.objectOf("ok" to false, "error" to error)
-            } else {
-                LanJson.objectOf("ok" to false, "error" to error, "request_hex" to requestHex)
-            }
-        )
+    private fun handleLanCommand(params: Map<String, String>): NetworkApiResponse =
+        lanRouter.handle(params)
 
     // --- Helpers ---
 
@@ -3297,56 +2620,6 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         return serial
     }
-
-    /**
-     * Parses a DUML VersionInquiry response payload into a human-readable string.
-     *
-     * Response layout (from dji-firmware-tools DJIPayload_General_VersionInquiryRe):
-     *   byte  0-1    unknown
-     *   bytes 2-17   hardware version (16-char ASCII string)
-     *   bytes 18-21  bootloader version (uint32 LE)
-     *   bytes 22-25  firmware version (uint32 LE)
-     */
-    private fun formatVersionResponse(payload: ByteArray): String {
-        val lines = mutableListOf<String>()
-
-        if (payload.size >= 18) {
-            val hwVersion = String(payload, 2, 16, Charsets.US_ASCII).trimEnd('\u0000')
-            lines.add("Hardware: $hwVersion")
-        }
-
-        if (payload.size >= 22) {
-            val ldrVersion = readUInt32LE(payload, 18)
-            lines.add("Bootloader: ${formatVersion(ldrVersion)}")
-        }
-
-        if (payload.size >= 26) {
-            val appVersion = readUInt32LE(payload, 22)
-            lines.add("Firmware: ${formatVersion(appVersion)}")
-        }
-
-        lines.add("")
-        lines.add("Raw payload (${payload.size} bytes):")
-        lines.add(payload.joinToString(" ") { "%02x".format(it) })
-
-        return lines.joinToString("\n")
-    }
-
-    /** Reads a 32-bit little-endian unsigned integer from a byte array. */
-    private fun readUInt32LE(data: ByteArray, offset: Int): Long {
-        return ((data[offset].toLong() and 0xFF)) or
-               ((data[offset + 1].toLong() and 0xFF) shl 8) or
-               ((data[offset + 2].toLong() and 0xFF) shl 16) or
-               ((data[offset + 3].toLong() and 0xFF) shl 24)
-    }
-
-    /** Formats a DJI firmware version uint32 as DJI prints it: AA.BB.CCDD. */
-    private fun formatVersion(version: Long): String =
-        DiagnosticReport.formatDjiVersion(version)
-
-    /** Extracts the normalized firmware version from a VersionInquiry payload. */
-    private fun firmwareVersionFrom(payload: ByteArray): String? =
-        if (payload.size >= 26) formatVersion(readUInt32LE(payload, 22)) else null
 
     /** Atomically updates the state via a copy() block. */
     private fun update(block: AppState.() -> AppState) {

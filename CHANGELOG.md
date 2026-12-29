@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.6.0 - 2026-12-29
+
+- **Riorganizzazione Architetturale & UI Home (`FccScreen`, `FccViewModel`, `DumlTransport`):**
+  - Estratti da `DumlTransport.kt` e `FccViewModel.kt` i moduli dedicati [DumlCodec.kt](app/src/main/java/com/freefcc/app/DumlCodec.kt), [SerialParser.kt](app/src/main/java/com/freefcc/app/SerialParser.kt), [AppState.kt](app/src/main/java/com/freefcc/app/AppState.kt), [LanCommandRouter.kt](app/src/main/java/com/freefcc/app/LanCommandRouter.kt) e [FccControlFormatters.kt](app/src/main/java/com/freefcc/app/FccControlFormatters.kt).
+  - Ridisegnata la home (`FccScreen`) per schermi orizzontali da 5.5" dei radiocomandi DJI: `FccPowerRingGauge` e `ModeBadge` affiancati, pulsante `OPEN DJI FLY` integrato subito sotto `ENABLE FCC MODE`, sezione seriale manuale richiudibile di default e card permessi auto-compatta quando entrambi i permessi sono attivi.
+- **UX Stato FCC & Permessi Iniziali (`MainActivity`, `FccScreen`):**
+  - Rimossi i testi ripetitivi `"RF mode unverified; firmware 01.00.0900 may ignore it"` e `"FCC?"` in favore di uno stato classico pulito (`FCC ENABLED` / `FCC ON` / `check DJI Fly`), mantenendo la verifica `VERIFIED` e le segnalazioni `MISMATCH`/`FAILED`.
+  - Corretto il badge dell'header in `FccScreen`: mostra **`STABLE`** (verde) per le release stabili anziché **`BETA`** hardcoded.
+  - Aggiunto il prompt iniziale sequenziale in `MainActivity` per il permesso **Accessibilità** (dopo Notifiche ed Esclusione Batteria) con attivazione automatica di `Auto FCC - Home Point` al rientro dalle Impostazioni.
+
 ## 1.5.92 - 2026-12-29
 
 - **Trasporto & Parità Upstream (`DumlTransport`, `FccCountryRegion`, `FccKeepaliveService`):**

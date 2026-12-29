@@ -472,12 +472,12 @@ class FccKeepaliveService : Service() {
                         when (report.result) {
                             BootstrapApplyResult.SUCCESS -> {
                                 FccViewModel.logServiceEvent(
-                                    "DJI FLY TEXT FCC: frames sent; $FCC_FRAMES_SENT_UNVERIFIED; re-armed for the next flight session"
+                                    "DJI FLY TEXT FCC: $FCC_FRAMES_SENT_UNVERIFIED; re-armed for the next flight session"
                                 )
                                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                                     android.widget.Toast.makeText(
                                         this@FccKeepaliveService,
-                                        "FCC frames sent at Home Point - $FCC_FRAMES_SENT_UNVERIFIED",
+                                        "FCC applied at Home Point — check DJI Fly",
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }

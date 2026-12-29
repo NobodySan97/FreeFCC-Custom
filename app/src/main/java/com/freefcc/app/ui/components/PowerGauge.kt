@@ -70,9 +70,7 @@ fun FccPowerRingGauge(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
+        modifier = modifier.padding(vertical = 4.dp)
     ) {
         Canvas(modifier = Modifier.size(100.dp)) {
             val strokeWidth = 4.dp.toPx() // Apple Watch style thin stroke
@@ -117,7 +115,7 @@ fun FccPowerRingGauge(
                 text = when {
                     isFccEnabled && fccOutcome == "verified" && regionReadback.isNotEmpty() -> "FCC · $regionReadback"
                     isFccEnabled && fccOutcome == "verified" -> "FCC OK"
-                    isFccEnabled -> "FCC?"
+                    isFccEnabled -> "FCC ON"
                     else -> "--"
                 },
                 color = TextPrimary,
@@ -126,12 +124,10 @@ fun FccPowerRingGauge(
                 letterSpacing = (-0.5).sp
             )
             Text(
-                // No dBm claim here: the app cannot measure RF power or
-                // confirm the radio region without a matching readback.
                 text = when {
                     isFccEnabled && fccOutcome == "verified" -> "region verified"
-                    isFccEnabled -> "frames sent; unverified"
-                    else -> "RF mode unknown"
+                    isFccEnabled -> "check DJI Fly"
+                    else -> "standby"
                 },
                 color = ringColor.copy(alpha = 0.8f),
                 fontSize = 10.sp,

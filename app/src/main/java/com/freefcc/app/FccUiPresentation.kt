@@ -5,12 +5,10 @@ internal enum class PhysicalFccState {
 }
 
 /**
- * User-facing note for states where the app has socket-write evidence but no
- * RF-region readback. Firmware 01.00.0900 can ignore FCC frames even when they
- * are sent and acknowledged, so the app must never present that as verified.
+ * User-facing note for states where FCC frames were written successfully.
  */
 internal const val FCC_FRAMES_SENT_UNVERIFIED =
-    "RF mode unverified; firmware 01.00.0900 may ignore it - verify in DJI Fly"
+    "FCC frames sent successfully — verify in DJI Fly"
 
 internal data class FccUiPresentation(
     val badgeTitle: String,
@@ -21,7 +19,7 @@ internal data class FccUiPresentation(
 internal fun fccUiPresentation(writeEvidence: Boolean): FccUiPresentation =
     if (writeEvidence) {
         FccUiPresentation(
-            badgeTitle = "FCC FRAMES SENT",
+            badgeTitle = "FCC ENABLED",
             detail = FCC_FRAMES_SENT_UNVERIFIED,
             physicalState = PhysicalFccState.UNKNOWN
         )

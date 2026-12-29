@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,19 +45,42 @@ import com.freefcc.app.ui.screens.DiagnosticsScreen
 import com.freefcc.app.ui.screens.FccScreen
 import com.freefcc.app.ui.screens.ModemScreen
 import com.freefcc.app.ui.screens.UpdateScreen
+import com.freefcc.app.ui.theme.BrandCyan
 import com.freefcc.app.ui.theme.DarkBackground
 import com.freefcc.app.ui.theme.DarkBackgroundMid
+import com.freefcc.app.ui.theme.DarkSurface
 import com.freefcc.app.ui.theme.FreeFccTheme
+import com.freefcc.app.ui.theme.TextMuted
+import com.freefcc.app.ui.theme.TextPrimary
+import com.freefcc.app.ui.theme.TextSecondary
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: FccViewModel by viewModels()
     private var pendingAutoHomePointAfterSettings = false
+    private var showAccessibilityPrompt by mutableStateOf(false)
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) AppForegroundService.start(this)
-        requestBatteryExemptionOnce()
+        continueStartupPromptsAfterNotifications()
+    }
+    private val batteryExemptionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        maybeShowAccessibilityPrompt()
+    }
+    private val accessibilitySettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val prefs = getSharedPreferences("freefcc", MODE_PRIVATE)
+        if (FccKeepaliveService.isDjiFlyTextAccessEnabled(this) &&
+            !prefs.contains("cellular_aircraft")
+        ) {
+            viewModel.setAutoFccMode(AutoFccMode.HOME_POINT_TEXT, true)
+        } else {
+            viewModel.refreshAutoFccSelection()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,11 +89,12 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             AppForegroundService.start(this)
         }
-        if (!requestNotificationPermissionIfNeeded()) {
-            requestBatteryExemptionOnce()
-        }
         viewModel.init()
+        val notificationIntentHandled = intent?.action == AppForegroundService.ACTION_SELECT_HOME_POINT
         handleNotificationAction(intent)
+        if (!notificationIntentHandled && !requestNotificationPermissionIfNeeded()) {
+            continueStartupPromptsAfterNotifications()
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 moveTaskToBack(true)
@@ -77,6 +104,31 @@ class MainActivity : ComponentActivity() {
         setContent {
             FreeFccTheme {
                 AppRoot(viewModel)
+                if (showAccessibilityPrompt) {
+                    AlertDialog(
+                        onDismissRequest = { dismissAccessibilityPrompt() },
+                        containerColor = DarkSurface,
+                        title = {
+                            Text("Enable Accessibility?", color = TextPrimary)
+                        },
+                        text = {
+                            Text(
+                                "FreeFCC uses the Android Accessibility service to detect when DJI Fly sets a Home Point and automatically apply FCC mode. You can also grant it later in the FCC tab.",
+                                color = TextSecondary
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { openAccessibilityFromPrompt() }) {
+                                Text("Open Settings", color = BrandCyan)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { dismissAccessibilityPrompt() }) {
+                                Text("Not Now", color = TextMuted)
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -131,30 +183,66 @@ class MainActivity : ComponentActivity() {
         return false
     }
 
+    private fun continueStartupPromptsAfterNotifications() {
+        if (!requestBatteryExemptionOnce()) {
+            maybeShowAccessibilityPrompt()
+        }
+    }
+
     /**
      * Asks once to leave the battery optimization list. Auto FCC and the LAN
      * bridge run inside this process, so a doze kill stops them silently.
      * The prompt is never repeated: the user can still grant it later from
      * Android settings.
      */
-    private fun requestBatteryExemptionOnce() {
+    private fun requestBatteryExemptionOnce(): Boolean {
         val prefs = getSharedPreferences("freefcc", MODE_PRIVATE)
-        if (prefs.getBoolean("battery_exemption_asked", false)) return
-        val power = getSystemService(PowerManager::class.java) ?: return
-        if (power.isIgnoringBatteryOptimizations(packageName)) return
+        if (prefs.getBoolean("battery_exemption_asked", false)) return false
+        val power = getSystemService(PowerManager::class.java) ?: return false
+        if (power.isIgnoringBatteryOptimizations(packageName)) return false
 
         prefs.edit().putBoolean("battery_exemption_asked", true).apply()
-        try {
-            startActivity(
+        return try {
+            batteryExemptionLauncher.launch(
                 Intent(
                     Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                     Uri.parse("package:$packageName")
                 )
             )
+            true
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(
                 this,
                 "Battery optimization settings are unavailable on this controller",
+                Toast.LENGTH_LONG
+            ).show()
+            false
+        }
+    }
+
+    private fun maybeShowAccessibilityPrompt() {
+        if (FccKeepaliveService.isDjiFlyTextAccessEnabled(this)) return
+        val prefs = getSharedPreferences("freefcc", MODE_PRIVATE)
+        if (prefs.getBoolean("accessibility_prompt_asked", false)) return
+        showAccessibilityPrompt = true
+    }
+
+    private fun dismissAccessibilityPrompt() {
+        getSharedPreferences("freefcc", MODE_PRIVATE)
+            .edit().putBoolean("accessibility_prompt_asked", true).apply()
+        showAccessibilityPrompt = false
+    }
+
+    private fun openAccessibilityFromPrompt() {
+        getSharedPreferences("freefcc", MODE_PRIVATE)
+            .edit().putBoolean("accessibility_prompt_asked", true).apply()
+        showAccessibilityPrompt = false
+        try {
+            accessibilitySettingsLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                this,
+                "Accessibility settings are unavailable on this controller",
                 Toast.LENGTH_LONG
             ).show()
         }

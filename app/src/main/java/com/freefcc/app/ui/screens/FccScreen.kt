@@ -295,7 +295,7 @@ fun FccScreenContent(
             Spacer(Modifier.height(SectionSpacing))
         }
 
-        // 3. Connection State Header Component (Milestone M2)
+        // 3. Connection State Header
         ConnectionStateHeader(
             state = state,
             onConnectClick = onConnectClick
@@ -303,26 +303,18 @@ fun FccScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 4. Drone Serial Card Component (Milestone M2)
-        DroneSerialCard(
-            state = state,
-            onProbeSerial = onProbeSerial,
-            onSetManualSerial = onSetManualSerial
-        )
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 5. FCC Power Ring & Status Action Card
+        // 4. Primary FCC Power Control & Quick Launch Card
         FccPowerControlCard(
             state = state,
             onEnableFcc = onEnableFcc,
             onDisableFcc = onDisableFcc,
-            onSelectFccMode = onSelectFccMode
+            onSelectFccMode = onSelectFccMode,
+            onLaunchDjiFly = onLaunchDjiFly
         )
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 6. Auto FCC Modes & Floating Button Selection Card
+        // 5. Auto FCC Modes & Floating Button Selection Card
         AutoFccModesCard(
             selectedAutoMode = state.selectedAutoMode,
             isFloatingButtonEnabled = state.isFloatingButtonEnabled,
@@ -342,19 +334,16 @@ fun FccScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 7. DJI Fly Quick Launch & System Status Card
-        DjiFlyQuickLaunchCard(
-            isFccEnabled = state.isFccEnabled,
-            fccOutcome = state.fccOutcome,
-            regionReadback = state.regionReadback,
-            isConnected = state.isConnected,
-            isHardwareBusy = state.isHardwareBusy,
-            onLaunchDjiFly = onLaunchDjiFly
+        // 6. Collapsible Aircraft Serial Card (compact by default unless manual/probing)
+        CollapsibleSerialSection(
+            state = state,
+            onProbeSerial = onProbeSerial,
+            onSetManualSerial = onSetManualSerial
         )
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 8. System Permissions & Diagnostics Status Card
+        // 7. System Permissions Card (auto-compacts when both permissions are active)
         SystemPermissionsCard(
             onRequestAccessibility = onRequestAccessibility,
             onRequestOverlay = { onRequestOverlay(true) }
@@ -388,8 +377,12 @@ private fun FccAppHeader(
             fontWeight = FontWeight.Black,
             letterSpacing = 0.5.sp
         )
+        val isPreRelease = FccViewModel.APP_VERSION.contains('-')
         Spacer(Modifier.width(8.dp))
-        StatusBadge(text = "🧪 BETA", color = Amber)
+        StatusBadge(
+            text = if (isPreRelease) "🧪 BETA" else "STABLE",
+            color = if (isPreRelease) Amber else StatusGreen
+        )
         Spacer(Modifier.weight(1f))
         Text(
             text = versionAndModel,
@@ -484,6 +477,7 @@ private fun FccPowerControlCard(
     onEnableFcc: () -> Unit,
     onDisableFcc: () -> Unit,
     onSelectFccMode: (FccMode) -> Unit,
+    onLaunchDjiFly: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cardBorder = if (state.isFccEnabled) StatusGreen.copy(alpha = 0.5f) else BrandOrange.copy(alpha = 0.35f)
@@ -494,7 +488,7 @@ private fun FccPowerControlCard(
         state.cellularSession -> "FCC PAUSED (4G ACTIVE)"
         state.isFccEnabled && state.fccOutcome == "verified" -> "FCC REGION VERIFIED"
         isCeAction && state.fccOutcome == "verified" -> "CE REGION VERIFIED"
-        state.isFccEnabled && state.fccOutcome == "sent" -> "FCC FRAMES SENT"
+        state.isFccEnabled && state.fccOutcome == "sent" -> "FCC ENABLED"
         isCeAction && state.fccOutcome == "sent" -> "CE RESTORE SENT"
         state.fccOutcome == "mismatch" -> if (isCeAction) "CE NOT CONFIRMED" else "FCC NOT CONFIRMED"
         state.fccOutcome == "failed" -> if (isCeAction) "CE RESTORE FAILED" else "FCC APPLY FAILED"
@@ -516,7 +510,7 @@ private fun FccPowerControlCard(
         modifier = modifier
     ) {
         Text(
-            text = "RF TRANSMISSION & POWER STATUS",
+            text = "RF TRANSMISSION & QUICK LAUNCH",
             color = TextMuted,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -524,21 +518,24 @@ private fun FccPowerControlCard(
         )
         Spacer(Modifier.height(8.dp))
 
-        // Power Gauge Ring Visualizer
-        FccPowerRingGauge(
-            isFccEnabled = state.isFccEnabled,
-            fccOutcome = state.fccOutcome,
-            regionReadback = state.regionReadback
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        // Mode Status Badge (honest ApplyPolicy verdict)
-        ModeBadge(
-            isFccEnabled = state.isFccEnabled,
-            badgeTitle = badgeTitle,
-            detail = badgeDetail
-        )
+        // Side-by-side Gauge + Status Badge to keep primary actions visible on 5.5" screens
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FccPowerRingGauge(
+                isFccEnabled = state.isFccEnabled,
+                fccOutcome = state.fccOutcome,
+                regionReadback = state.regionReadback
+            )
+            ModeBadge(
+                isFccEnabled = state.isFccEnabled,
+                badgeTitle = badgeTitle,
+                detail = badgeDetail,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         if (state.isConnected && !state.isBusy && !state.cellularSession) {
             Spacer(Modifier.height(10.dp))
@@ -661,6 +658,16 @@ private fun FccPowerControlCard(
         Spacer(Modifier.height(8.dp))
 
         if (state.fccPath == FccPath.ROUTED || state.wirelessOnly) {
+            GlowButton(
+                text = "OPEN DJI FLY",
+                color = StatusGreen,
+                filled = true,
+                size = GlowButtonSize.DEFAULT,
+                icon = Icons.AutoMirrored.Filled.Launch,
+                onClick = onLaunchDjiFly,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "New firmware / wireless route: no CE reset. Power down after testing and check the region on restart.",
                 color = Amber,
@@ -668,15 +675,29 @@ private fun FccPowerControlCard(
                 lineHeight = 15.sp
             )
         } else {
-            GlowButton(
-                text = "RESTORE CE REGION (FACTORY DEFAULT)",
-                color = BrandCyan,
-                filled = false,
-                size = GlowButtonSize.LARGE,
-                enabled = state.isConnected && !state.isHardwareBusy && !state.isBusy && !state.cellularSession,
-                onClick = onDisableFcc,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                GlowButton(
+                    text = "RESTORE CE",
+                    color = BrandCyan,
+                    filled = false,
+                    size = GlowButtonSize.DEFAULT,
+                    enabled = state.isConnected && !state.isHardwareBusy && !state.isBusy && !state.cellularSession,
+                    onClick = onDisableFcc,
+                    modifier = Modifier.weight(1f)
+                )
+                GlowButton(
+                    text = "OPEN DJI FLY",
+                    color = StatusGreen,
+                    filled = true,
+                    size = GlowButtonSize.DEFAULT,
+                    icon = Icons.AutoMirrored.Filled.Launch,
+                    onClick = onLaunchDjiFly,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -766,68 +787,58 @@ private fun AutoFccModesCard(
 }
 
 @Composable
-private fun DjiFlyQuickLaunchCard(
-    isFccEnabled: Boolean,
-    fccOutcome: String,
-    regionReadback: String,
-    isConnected: Boolean,
-    isHardwareBusy: Boolean,
-    onLaunchDjiFly: () -> Unit,
+private fun CollapsibleSerialSection(
+    state: AppState,
+    onProbeSerial: () -> Unit,
+    onSetManualSerial: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    GlowCard(
-        borderColor = StatusGreen.copy(alpha = 0.35f),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+    var expanded by remember { mutableStateOf(false) }
+    val shouldExpand = expanded || state.manualSerial.isNotEmpty() || state.isProbingSerial
+    val activeSerial = state.manualSerial.ifEmpty { state.aircraftSerial }
+
+    if (!shouldExpand) {
+        GlowCard(
+            borderColor = DarkBorder,
+            modifier = modifier.clickable { expanded = true }
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.FlightTakeoff,
-                        contentDescription = null,
-                        tint = StatusGreen,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "DJI FLY QUICK LAUNCH",
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Aircraft S/N: ${activeSerial.ifEmpty { "Auto-detect on connect" }}",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                StatusBadge(text = "SERIAL ▾", color = BrandCyan)
+            }
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            DroneSerialCard(
+                state = state,
+                onProbeSerial = onProbeSerial,
+                onSetManualSerial = onSetManualSerial
+            )
+            if (expanded && state.manualSerial.isEmpty() && !state.isProbingSerial) {
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    StatusBadge(
+                        text = "HIDE SERIAL ▴",
+                        color = TextMuted,
+                        modifier = Modifier.clickable { expanded = false }
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = when {
-                        isFccEnabled && fccOutcome == "verified" && regionReadback.isNotEmpty() ->
-                            "FCC region verified ($regionReadback) - check DJI Fly graph"
-                        isFccEnabled && fccOutcome == "verified" ->
-                            "FCC region verified - check DJI Fly graph"
-                        isFccEnabled ->
-                            "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED"
-                        else ->
-                            "Launch DJI Fly and check the transmission graph"
-                    },
-                    color = TextSecondary,
-                    fontSize = 11.sp
-                )
             }
-
-            Spacer(Modifier.width(8.dp))
-
-            GlowButton(
-                text = "OPEN DJI FLY",
-                color = StatusGreen,
-                filled = true,
-                size = GlowButtonSize.DEFAULT,
-                icon = Icons.AutoMirrored.Filled.Launch,
-                onClick = onLaunchDjiFly,
-                modifier = Modifier.width(135.dp)
-            )
         }
     }
 }
@@ -843,6 +854,7 @@ private fun SystemPermissionsCard(
 
     var isAccessEnabled by remember { mutableStateOf(FccKeepaliveService.isDjiFlyTextAccessEnabled(context)) }
     var isOverlayEnabled by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var manualExpand by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -857,17 +869,56 @@ private fun SystemPermissionsCard(
         }
     }
 
+    val allGranted = isAccessEnabled && isOverlayEnabled
+    if (allGranted && !manualExpand) {
+        GlowCard(
+            borderColor = StatusGreen.copy(alpha = 0.35f),
+            modifier = modifier.clickable { manualExpand = true }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Permissions: Accessibility ✓ · Overlay ✓",
+                    color = StatusGreen,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusBadge(text = "OK", color = StatusGreen)
+            }
+        }
+        return
+    }
+
     GlowCard(
-        borderColor = DarkBorder,
+        borderColor = if (allGranted) DarkBorder else Amber.copy(alpha = 0.45f),
         modifier = modifier
     ) {
-        Text(
-            text = "SYSTEM STATUS & PERMISSIONS",
-            color = TextMuted,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.sp
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "SYSTEM STATUS & PERMISSIONS",
+                color = TextMuted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            if (allGranted) {
+                StatusBadge(
+                    text = "COMPACT ▴",
+                    color = TextMuted,
+                    modifier = Modifier.clickable { manualExpand = false }
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         // Accessibility Permission Item
@@ -1064,7 +1115,7 @@ fun FccScreenPreviewAutoFccActive() {
                 isFccEnabled = true,
                 selectedAutoMode = AutoFccMode.PERIODIC_10S,
                 isFloatingButtonEnabled = true,
-                message = "Auto-FCC running - profile every 10s, radio hold every 2s; RF mode unverified"
+                message = "Auto-FCC running - profile every 10s, radio hold every 2s"
             ),
             onConnectClick = {},
             onProbeSerial = {},
