@@ -39,7 +39,9 @@ import com.freefcc.app.ui.theme.TextPrimary
 @Composable
 fun FccPowerRingGauge(
     isFccEnabled: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fccOutcome: String = "",
+    regionReadback: String = ""
 ) {
     val ringColor = if (isFccEnabled) Green else Cyan
     val infiniteTransition = if (isFccEnabled) {
@@ -112,7 +114,12 @@ fun FccPowerRingGauge(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = if (isFccEnabled) "FCC?" else "--",
+                text = when {
+                    isFccEnabled && fccOutcome == "verified" && regionReadback.isNotEmpty() -> "FCC · $regionReadback"
+                    isFccEnabled && fccOutcome == "verified" -> "FCC OK"
+                    isFccEnabled -> "FCC?"
+                    else -> "--"
+                },
                 color = TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -121,7 +128,11 @@ fun FccPowerRingGauge(
             Text(
                 // No dBm claim here: the app cannot measure RF power or
                 // confirm the radio region without a matching readback.
-                text = if (isFccEnabled) "frames sent; unverified" else "RF mode unknown",
+                text = when {
+                    isFccEnabled && fccOutcome == "verified" -> "region verified"
+                    isFccEnabled -> "frames sent; unverified"
+                    else -> "RF mode unknown"
+                },
                 color = ringColor.copy(alpha = 0.8f),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,

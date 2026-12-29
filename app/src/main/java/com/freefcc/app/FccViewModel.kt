@@ -129,11 +129,16 @@ internal fun buildLanStatusJson(
     "fcc_sequence_written" to current.isFccEnabled,
     "fcc_write_state" to if (current.isFccEnabled) "written_current_process" else "unknown",
     "fcc_last_write_at_ms" to current.fccLastWriteAtMs,
+    "fcc_outcome" to current.fccOutcome,
+    "fcc_detail" to current.fccDetail,
+    "region_readback" to current.regionReadback,
+    "last_ack_summary" to current.lastAckSummary,
     "fcc_path" to current.fccPath.name.lowercase(Locale.US),
     "fcc_mode" to current.fccMode.name.lowercase(Locale.US),
     "applied_via" to current.appliedVia,
     "wireless_only" to current.wirelessOnly,
     "cellular_session" to current.cellularSession,
+    "four_g_link_mode" to current.fourGLinkMode,
     "fcc_last_attempt_succeeded" to runtime.lastAttemptSucceeded,
     "controller_duml_port" to runtime.controllerPort,
     "fcc_last_attempt_origin" to runtime.lastApplyAttempt?.origin?.name?.lowercase(Locale.US),
@@ -150,7 +155,8 @@ internal fun buildLanStatusJson(
     "fcc_auto_attempt_flushed_writes" to runtime.lastAutomaticApplyAttempt?.flushedWrites,
     "fcc_auto_attempt_expected_writes" to runtime.lastAutomaticApplyAttempt?.expectedWrites,
     "fcc_auto_attempt_matching_acks" to runtime.lastAutomaticApplyAttempt?.matchingAcks,
-    "auto_fcc" to false,
+    "auto_fcc" to (current.selectedAutoMode != null && !current.cellularSession),
+    "selected_auto_mode" to current.selectedAutoMode?.wireValue,
     "keepalive_running" to current.isKeepaliveRunning,
     "keepalive_status" to runtime.keepaliveStatus.name.lowercase(Locale.US),
     "keepalive_requested" to keepaliveRequested,
@@ -404,7 +410,8 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     runtime.keepaliveStatus == KeepaliveRuntimeStatus.RUNNING
                 val connected = runtime.controllerSessionEstablished
                 update {
-                    val fccActive = !cellularSession && hasWriteEvidence && fccOutcome != "failed"
+                    val fccActive = !cellularSession && hasWriteEvidence &&
+                        fccOutcome != "failed" && fccOutcome != "mismatch"
                     copy(
                         isKeepaliveRunning = keepaliveActive,
                         isConnected = connected,
@@ -743,7 +750,9 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     FccRuntime.tracker.beginHardwareSession(detectedPort.takeIf { it > 0 })
                     log("Controller connected")
                     log(if (detectedPort > 0) "DUML port detected: $detectedPort" else "Wireless-only connection")
-                    if (!wirelessOnlyConnection) {
+                    if (wirelessOnlyConnection) {
+                        stopRouteLearner()
+                    } else {
                         startRouteLearner()
                     }
                     var serial = ""
@@ -783,6 +792,23 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                         } else {
                             log("Port 40007 busy — skipped initial LED/serial probe")
                         }
+                    } else if (!wirelessOnlyConnection && detectedPort > 0) {
+                        val fallbackSession = DumlPortSessionLock.tryBegin(detectedPort)
+                        if (fallbackSession != null) {
+                            serial = try {
+                                transport.probeSerial(timeoutMs = 1_500, port = detectedPort)
+                            } finally {
+                                fallbackSession.close()
+                            }
+                            if (serial.isNotEmpty()) {
+                                aircraftIdentityVerified = true
+                                verifiedAircraftIdentity = serial
+                                storeAircraftIdentity(serial)
+                            } else {
+                                aircraftIdentityVerified = false
+                                verifiedAircraftIdentity = ""
+                            }
+                        }
                     }
                     update {
                         copy(
@@ -795,7 +821,8 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                                 "Connected"
                             },
                             isConnected = true,
-                            wirelessOnly = wirelessOnlyConnection
+                            wirelessOnly = wirelessOnlyConnection,
+                            aircraftSerial = serial.ifEmpty { manualSerial.ifEmpty { aircraftSerial } }
                         )
                     }
                     if (serial.isNotEmpty()) log("Aircraft serial: ${DiagnosticReport.maskSerial(serial)}")
@@ -943,18 +970,17 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 val started = android.os.SystemClock.elapsedRealtime()
                 val services = ControllerServices(_state.value.controllerModel)
                 services.begin()
-                val shouldVerifyAfterSend = !isLegacyPath || countryResult?.observedCountry == null
                 val result = try {
                     RegionApplier(transport).apply(
                         profile = profile,
                         requested = Region.FCC,
-                        verify = shouldVerifyAfterSend,
+                        verify = true,
                         port = if (profile.routing.datagram) null else effectivePort,
                         onProgress = { progress ->
                             update {
                                 copy(
                                     busyProgress = progress,
-                                    message = if (progress == 1f && shouldVerifyAfterSend) "Reading radio region…" else sending
+                                    message = if (progress == 1f) "Reading radio region…" else sending
                                 )
                             }
                         },
@@ -967,7 +993,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 val readback = result.readback ?: countryResult?.observedCountry
                 val acked = result.acked
                 val rejected = result.rejected
-                val verdict = if (isLegacyPath && countryResult?.observedCountry != null) {
+                val verdict = if (result.readback == null && isLegacyPath && countryResult?.observedCountry != null) {
                     ApplyPolicy.decide(
                         requested = Region.FCC,
                         writesOk = report.anyWriteOk,
@@ -1019,9 +1045,13 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     }
                     update {
                         copy(
-                            status = if (outcome == ApplyOutcome.VERIFIED || isLegacyPath) "fcc_written" else "connected",
+                            status = when {
+                                outcome == ApplyOutcome.VERIFIED -> "fcc_written"
+                                outcome == ApplyOutcome.SENT && isLegacyPath -> "fcc_written"
+                                else -> "connected"
+                            },
                             message = message,
-                            isFccEnabled = true,
+                            isFccEnabled = outcome != ApplyOutcome.MISMATCH,
                             isBusy = false,
                             busyProgress = 1f,
                             isConnected = true,
@@ -1084,7 +1114,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 if (startKeepalive(mode)) {
                     log("FCC frames sent - started Auto FCC: ${mode.wireValue} ($FCC_FRAMES_SENT_UNVERIFIED)")
                 } else {
-                    log("FCC frames sent but Auto FCC could not start")
+                    log("FCC frames sent but Auto FCC (${mode.wireValue}) could not start")
                 }
             }
         }
@@ -1100,7 +1130,6 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         if (_state.value.fccPath == FccPath.ROUTED || _state.value.cellularSession || _state.value.wirelessOnly) {
             return false
         }
-        stopKeepalive()
         val hardwareLease = beginHardwareOp()
         if (hardwareLease == null) {
             log("Hardware busy - please wait for the current operation to finish.")
@@ -1117,6 +1146,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             log("DUML port $effectivePort busy — wait for Auto FCC or diagnostics to finish.")
             return false
         }
+        stopKeepalive()
         update { copy(status = "restoring", isBusy = true, busyProgress = 0f, message = "Restoring CE region...") }
         log("Restoring CE region...")
 
@@ -1178,7 +1208,8 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                         message = "CE restore error: ${e.message}",
                         isBusy = false,
                         busyProgress = 0f,
-                        fccOutcome = "failed"
+                        fccOutcome = "failed",
+                        appliedVia = "CE restore · TCP"
                     )
                 }
             } finally {
@@ -1256,7 +1287,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 val regionAfter = transport.readRegion(port = effectivePort, routing = routing)
                 val acked = report.count(AckStatus.ACK_OK)
                 val rejected = report.count(AckStatus.ACK_ERROR)
-                val verdict = ApplyPolicy.decide(Region.FCC, report.anyWriteOk, acked, rejected, regionAfter)
+                val verdict = ApplyPolicy.decide(Region.FCC, report.allWritesOk, acked, rejected, regionAfter)
                 update {
                     copy(
                         lastAckSummary = report.summary(),
@@ -1269,7 +1300,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 val text = DiagnosticReport.format(
                     appVersion = APP_VERSION,
                     controllerModel = _state.value.controllerModel,
-                    port = if (routing.datagram) profile.port else effectivePort,
+                    port = if (routing.datagram) -1 else effectivePort,
                     aircraftSerial = _state.value.aircraftSerial,
                     timestamp = DIAGNOSTIC_TIME_FORMATTER.format(LocalDateTime.now()),
                     versions = versions + listOf(
@@ -1315,12 +1346,6 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             log("Could not start Auto FCC: ${e.message}")
-            update {
-                copy(
-                    status = "monitor_failed",
-                    message = e.message ?: "Could not start Auto FCC."
-                )
-            }
             false
         }
     }
@@ -1340,31 +1365,45 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
             return false
         }
 
-        if (currentMode != null && currentMode != nextMode) {
-            FccKeepaliveService.stop(app, clearSelection = false)
-        }
-        AutoFccSelection.save(app, nextMode)
-        update { copy(selectedAutoMode = nextMode) }
-        AppForegroundService.refresh(app)
-
         if (nextMode == null) {
-            if (currentMode == null) FccKeepaliveService.stop(app)
+            AutoFccSelection.save(app, null)
+            update { copy(selectedAutoMode = null) }
+            FccKeepaliveService.stop(app)
+            AppForegroundService.refresh(app)
             log("Auto FCC selection cleared")
             return true
         }
+
+        if (currentMode != null && currentMode != nextMode) {
+            FccKeepaliveService.stop(app, clearSelection = false)
+        }
         val started = startKeepalive(nextMode)
         if (started) {
+            AutoFccSelection.save(app, nextMode)
+            update { copy(selectedAutoMode = nextMode) }
+            AppForegroundService.refresh(app)
             log("Selected Auto FCC mode: ${nextMode.wireValue}")
+        } else {
+            if (currentMode != null && currentMode != nextMode) {
+                AutoFccSelection.save(app, null)
+                update { copy(selectedAutoMode = null) }
+            }
+            AppForegroundService.refresh(app)
         }
         return started
     }
 
     fun refreshAutoFccSelection() {
-        val selected = AutoFccSelection.load(app)
+        val cellular = prefs.contains("cellular_aircraft")
+        val selected = if (cellular) null else AutoFccSelection.load(app)
         val floatingEnabled = FloatingButtonService.isEnabled(app)
-        if (_state.value.selectedAutoMode != selected || _state.value.isFloatingButtonEnabled != floatingEnabled) {
+        if (_state.value.selectedAutoMode != selected ||
+            _state.value.isFloatingButtonEnabled != floatingEnabled ||
+            _state.value.cellularSession != cellular
+        ) {
             update {
                 copy(
+                    cellularSession = cellular,
                     selectedAutoMode = selected,
                     isFloatingButtonEnabled = floatingEnabled
                 )
@@ -1495,6 +1534,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
      * window means "status unknown", never a confirmation.
      */
     fun send4gActivationFrames(): Boolean {
+        if (_state.value.is4gBusy || _state.value.cellularSession) return false
         val hardwareLease = beginHardwareOp()
         if (hardwareLease == null) {
             log("Hardware busy — please wait for the current operation to finish.")
@@ -1610,7 +1650,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
     fun check4gLink(monitor: Boolean = false) {
         if (_state.value.is4gBusy) return
         val lease = HardwareLock.tryBegin(silent = monitor) ?: return
-        if (!monitor) update { copy(is4gBusy = true, fourGMessage = "") }
+        if (!monitor) update { copy(is4gBusy = true, busyProgress = 0f, fourGMessage = "") }
         runOnIO {
             try {
                 val dongle = if (monitor) true else transport.is4gEndpointReachable()
@@ -1657,51 +1697,62 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
      */
     fun change4g(serial: String, enable: Boolean) {
         val state = _state.value
+        if (state.is4gBusy) return
         val owner = prefs.getString("cellular_aircraft", null)
+        val autoFccActive = !state.cellularSession &&
+            (AutoFccSelection.load(app) != null || FccKeepaliveService.isRunningFlagSet(app))
         val error = when {
             !state.isConnected -> "Connect first."
-            AutoFccSelection.load(app) != null || FccKeepaliveService.isRunningFlagSet(app) ->
-                "Turn off Auto-FCC first."
+            autoFccActive -> "Turn off Auto-FCC first."
             !CellularSession.validSerial(serial) -> "Enter the full 20-character serial."
-            enable && owner != null && owner != serial -> "Use the aircraft serial that started this session."
+            owner != null && owner != serial -> "Use the aircraft serial that started this session."
             else -> null
         }
         if (error != null) {
             update { copy(fourGMessage = error) }
             return
         }
-        val hardwareLease = beginHardwareOp()
-        if (hardwareLease == null) {
-            update { copy(fourGMessage = "Radio busy. Wait a moment and retry.") }
-            return
-        }
         val action = if (enable) "on" else "off"
-        update { copy(is4gBusy = true, fourGMessage = "Checking 4G prerequisites…", fourGLinkMode = "") }
+        update {
+            copy(
+                is4gBusy = true,
+                busyProgress = 0f,
+                fourGMessage = "Checking 4G prerequisites…",
+                fourGLinkMode = ""
+            )
+        }
         log("4G $action requested")
         runOnIO {
+            val hardwareLease = beginHardwareOp()
+            if (hardwareLease == null) {
+                update { copy(is4gBusy = false, fourGMessage = "Radio busy. Wait a moment and retry.") }
+                return@runOnIO
+            }
             try {
+                fun setHoldFcc(hold: Boolean) {
+                    if (hold && owner == serial) return
+                    val edit = prefs.edit()
+                    if (hold) edit.putString("cellular_aircraft", serial) else edit.remove("cellular_aircraft")
+                    check(edit.commit()) { "Cannot save 4G session state" }
+                    if (hold) FccRuntime.tracker.clearWriteEvidence()
+                    update {
+                        copy(
+                            cellularSession = hold,
+                            selectedAutoMode = if (hold) null else selectedAutoMode,
+                            isFccEnabled = false,
+                            fccOutcome = "",
+                            fccDetail = "",
+                            regionReadback = "",
+                            appliedVia = "",
+                            lastAckSummary = "",
+                            status = "connected",
+                            fourGMessage = "Changing 4G link…"
+                        )
+                    }
+                }
                 val session = CellularSession(
                     ControllerCellularLink(transport, _state.value.controllerModel),
-                    holdFcc = { hold ->
-                        if (hold && owner == serial) return@CellularSession
-                        val edit = prefs.edit()
-                        if (hold) edit.putString("cellular_aircraft", serial) else edit.remove("cellular_aircraft")
-                        check(edit.commit()) { "Cannot save 4G session state" }
-                        if (hold) FccRuntime.tracker.clearWriteEvidence()
-                        update {
-                            copy(
-                                cellularSession = hold,
-                                isFccEnabled = false,
-                                fccOutcome = "",
-                                fccDetail = "",
-                                regionReadback = "",
-                                appliedVia = "",
-                                lastAckSummary = "",
-                                status = "connected",
-                                fourGMessage = "Changing 4G link…"
-                            )
-                        }
-                    }
+                    holdFcc = ::setHoldFcc
                 )
                 val services = ControllerServices(_state.value.controllerModel)
                 services.begin()
@@ -1717,6 +1768,9 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                     val ceServices = ControllerServices(_state.value.controllerModel)
                     ceServices.begin()
                     val restored = try { session.restoreCe() } finally { ceServices.end() }
+                    if (restored && result.mode == WlmProbe.LinkMode.UNKNOWN) {
+                        setHoldFcc(false)
+                    }
                     message = if (restored) "$message CE region restored." else "$message CE restore did not confirm."
                     log(if (restored) "4G off: CE region restored" else "4G off: CE restore did not confirm")
                 }
@@ -1945,14 +1999,22 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 portLease?.let(Port40007Lock::releaseFromLed)
-                gpsOperationBusy.set(false)
-                update { copy(isGpsBusy = false) }
+                if (!followUpRead) {
+                    gpsOperationBusy.set(false)
+                    update { copy(isGpsBusy = false) }
+                }
             }
 
             if (followUpRead) {
-                delay(250)
+                try {
+                    delay(250)
+                } finally {
+                    gpsOperationBusy.set(false)
+                }
                 log("Starting GPS status refresh on a fresh port 40007 lease")
-                refreshGpsState()
+                if (!refreshGpsState()) {
+                    update { copy(isGpsBusy = false) }
+                }
             }
         }
         return true
@@ -2240,7 +2302,14 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
 
                 val info = formatVersionResponse(response)
-                update { copy(isQueryingInfo = false, deviceInfo = info) }
+                val firmware = firmwareVersionFrom(response)
+                update {
+                    copy(
+                        isQueryingInfo = false,
+                        deviceInfo = info,
+                        aircraftFirmware = firmware ?: aircraftFirmware
+                    )
+                }
                 log("Device info received: ${response.size} bytes")
             } catch (e: Exception) {
                 log("Device info error: ${e.message}")
@@ -2422,7 +2491,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
         val channel = prefs.getString(PREF_UPDATE_CHANNEL, "stable") ?: "stable"
         val lastCheck = prefs.getLong("last_update_check", 0)
         val now = System.currentTimeMillis()
-        if (!force && now - lastCheck < 60 * 60 * 1000 && _state.value.updateChecked && _state.value.updateInfo != null) {
+        if (!force && (now - lastCheck) in 0L until (60 * 60 * 1000L) && _state.value.updateChecked && _state.value.updateInfo != null) {
             return
         }
         update { copy(isCheckingUpdate = true, updateChannel = channel) }
@@ -2578,22 +2647,10 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 // per-app. The RC2 may hide this Settings page — if so, the
                 // user needs to install via SD card + FileManager instead.
                 if (!pm.canRequestPackageInstalls()) {
-                    log("Install blocked — FreeFCC Custom needs 'Install unknown apps' permission.")
-                    log("Opening Settings to grant it. If the Settings page doesn't appear,")
-                    log("install the update via SD card + FileManager instead.")
-                    val settingsIntent = android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES
-                    ).apply {
-                        data = android.net.Uri.parse("package:${app.packageName}")
-                        flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    try {
-                        app.startActivity(settingsIntent)
-                    } catch (_: Exception) {
-                        log("Settings page unavailable — install via SD card + FileManager.")
-                    }
-                    update { copy(isBusy = false, message = "Grant install permission in Settings, then tap Install again. Or install via SD card.") }
-                    return@runOnIO
+                    // On controllers that hide the "Install unknown apps" page
+                    // the system installer may still accept the intent, so log
+                    // the permission state and try launching it anyway.
+                    log("Install unknown apps permission is not reported as granted — trying package installer anyway.")
                 }
 
                 // Copy the APK to a location the installer can access.
@@ -2628,8 +2685,9 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
 
                 // Check 2: does a package installer actually exist?
                 if (viewIntent.resolveActivity(pm) == null) {
-                    log("No package installer found. Sideload 01_PackageInstaller from the SD card, reboot, then retry.")
-                    update { copy(isBusy = false, message = "No installer. Sideload 01_PackageInstaller from SD card, reboot, retry.") }
+                    val msg = "No installer. Sideload 01_PackageInstaller from SD card, reboot, retry."
+                    log(msg)
+                    update { copy(isBusy = false, message = msg, updateError = msg) }
                     return@runOnIO
                 }
 
@@ -2647,17 +2705,26 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
                 try {
                     app.startActivity(viewIntent)
                     log("Launching installer...")
-                    update { copy(isBusy = false, message = "Installer launched — follow the on-screen prompts.") }
+                    update { copy(isBusy = false, message = "Installer launched — follow the on-screen prompts.", updateError = "") }
                 } catch (e: android.content.ActivityNotFoundException) {
-                    log("No package installer on this device. Install via SD card + FileManager.")
-                    update { copy(isBusy = false, message = "No installer. Install via SD card + FileManager.") }
+                    val msg = "No installer. Install via SD card + FileManager."
+                    log(msg)
+                    update { copy(isBusy = false, message = msg, updateError = msg) }
+                } catch (e: SecurityException) {
+                    log("Install blocked by permission — opening Settings...")
+                    ensureInstallPermission()
+                    val msg = "Grant install permission in Settings, then tap Install again."
+                    update { copy(isBusy = false, message = msg, updateError = msg) }
                 } catch (e: Exception) {
-                    log("Install failed: ${e.message}")
-                    update { copy(isBusy = false, message = "Install failed: ${e.message}") }
+                    val msg = "Install failed: ${e.message}"
+                    log(msg)
+                    update { copy(isBusy = false, message = msg, updateError = msg) }
                 }
             } catch (e: Exception) {
-                log("Install error: ${e.message}")
-                update { copy(isBusy = false, message = "Install error: ${e.message}") }
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                val msg = "Install error: ${e.message}"
+                log(msg)
+                update { copy(isBusy = false, message = msg, updateError = msg) }
             }
         }
     }

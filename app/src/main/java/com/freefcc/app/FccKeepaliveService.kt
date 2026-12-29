@@ -98,10 +98,13 @@ class FccKeepaliveService : Service() {
 
         @Synchronized
         fun start(context: Context, mode: AutoFccMode = AutoFccMode.HOME_POINT_TEXT): Boolean {
+            val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            check(!preferences.contains("cellular_aircraft")) {
+                "4G session active — stop 4G before starting Auto FCC"
+            }
             check(mode != AutoFccMode.HOME_POINT_TEXT || isDjiFlyTextAccessEnabled(context)) {
                 "Enable FreeFCC Custom Home Point Test in Accessibility settings first"
             }
-            val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val hadPersistentRequest = preferences.getBoolean(PREF_KEEPALIVE, false)
             val request = requestGate.request()
             val intent = Intent(context, FccKeepaliveService::class.java).apply {
@@ -413,6 +416,7 @@ class FccKeepaliveService : Service() {
                     return START_NOT_STICKY
                 }
                 acquireWakeLock()
+                cancelWorkers()
                 startKeepaliveLoop(startId)
             }
         }
@@ -565,6 +569,7 @@ class FccKeepaliveService : Service() {
             while (requestGate.isCurrent(generation)) {
                 delay(RADIO_HOLD_INTERVAL_MS)
                 if (!requestGate.isCurrent(generation)) return@launch
+                if (HardwareLock.busy.value) continue
                 acquireWakeLock()
                 val preferredPort = FccRuntime.tracker.state.value.controllerPort
                     ?: transport.getDetectedPort().takeIf { it > 0 }
@@ -572,10 +577,10 @@ class FccKeepaliveService : Service() {
                 if (!transport.isReachable(preferredPort) && !transport.connect()) {
                     continue
                 }
+                val hardwareLease = HardwareLock.tryBegin(silent = true) ?: continue
                 val effectivePort = FccRuntime.tracker.state.value.controllerPort
                     ?: transport.getDetectedPort().takeIf { it > 0 }
                     ?: preferredPort
-                val hardwareLease = HardwareLock.tryBegin(silent = true) ?: continue
                 val sessionLease = DumlPortSessionLock.tryBegin(effectivePort)
                 if (sessionLease == null) {
                     hardwareLease.close()
@@ -822,7 +827,8 @@ class FccKeepaliveService : Service() {
             transport.sendFrame(
                 frame = FccCountryRegion.buildWriteFrame(FccCountryRegion.TARGET_COUNTRY),
                 readWindowMs = 80,
-                port = pinnedPort
+                port = pinnedPort,
+                routeFrames = true
             )
         } finally {
             sessionLease.close()
@@ -879,7 +885,8 @@ class FccKeepaliveService : Service() {
                     frame = frame,
                     readWindowMs = profile.readWindowMs,
                     port = pinnedPort,
-                    autoDetectPort = false
+                    autoDetectPort = false,
+                    routeFrames = true
                 )
                 if (exchange.writeCompleted) flushedWrites++
                 if (exchange.matchedFrame != null) matchingAcks++

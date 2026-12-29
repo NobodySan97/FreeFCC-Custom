@@ -149,6 +149,11 @@ fun UpdateScreenContent(
                         fontSize = 12.sp
                     )
                     Spacer(Modifier.height(12.dp))
+                    UpdateChannelSelector(
+                        updateChannel = state.updateChannel,
+                        onSetUpdateChannel = onSetUpdateChannel
+                    )
+                    Spacer(Modifier.height(12.dp))
                     GlowButton(
                         text = "RETRY NOW",
                         color = BrandCyan,
@@ -191,48 +196,10 @@ fun UpdateScreenContent(
             HorizontalDivider(color = DarkBorder.copy(0.5f), thickness = 1.dp)
             Spacer(Modifier.height(10.dp))
 
-            // Channel Selector
-            Text("Update Channel", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val isStable = state.updateChannel == "stable"
-                Surface(
-                    onClick = { onSetUpdateChannel("stable") },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isStable) StatusGreen.copy(0.2f) else DarkBorder.copy(0.3f),
-                    border = BorderStroke(1.dp, if (isStable) StatusGreen else DarkBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    ) {
-                        Text("🟢 Stable", color = if (isStable) StatusGreen else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                val isExperimental = state.updateChannel == "experimental"
-                Surface(
-                    onClick = { onSetUpdateChannel("experimental") },
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isExperimental) Amber.copy(0.2f) else DarkBorder.copy(0.3f),
-                    border = BorderStroke(1.dp, if (isExperimental) Amber else DarkBorder),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    ) {
-                        Text("🧪 Beta / Pre-release", color = if (isExperimental) Amber else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            UpdateChannelSelector(
+                updateChannel = state.updateChannel,
+                onSetUpdateChannel = onSetUpdateChannel
+            )
 
             if (state.updateAvailable) {
                 Spacer(Modifier.height(10.dp))
@@ -388,6 +355,56 @@ fun UpdateScreenContent(
                         },
                         modifier = Modifier.width(100.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateChannelSelector(
+    updateChannel: String,
+    onSetUpdateChannel: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text("Update Channel", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val isStable = updateChannel == "stable"
+            Surface(
+                onClick = { onSetUpdateChannel("stable") },
+                shape = RoundedCornerShape(8.dp),
+                color = if (isStable) StatusGreen.copy(0.2f) else DarkBorder.copy(0.3f),
+                border = BorderStroke(1.dp, if (isStable) StatusGreen else DarkBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                ) {
+                    Text("🟢 Stable", color = if (isStable) StatusGreen else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            val isExperimental = updateChannel == "experimental"
+            Surface(
+                onClick = { onSetUpdateChannel("experimental") },
+                shape = RoundedCornerShape(8.dp),
+                color = if (isExperimental) Amber.copy(0.2f) else DarkBorder.copy(0.3f),
+                border = BorderStroke(1.dp, if (isExperimental) Amber else DarkBorder),
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                ) {
+                    Text("🧪 Beta / Pre-release", color = if (isExperimental) Amber else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

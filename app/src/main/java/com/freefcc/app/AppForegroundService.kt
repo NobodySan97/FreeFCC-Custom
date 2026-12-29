@@ -57,9 +57,11 @@ class AppForegroundService : Service() {
     private fun applyNotificationAction(action: String?) {
         val selectedMode = AppNotificationActionPolicy.selectedMode(action)
         if (selectedMode != null) {
-            if (getSharedPreferences("freefcc", Context.MODE_PRIVATE).contains("cellular_aircraft")) {
+            if (getSharedPreferences("freefcc", Context.MODE_PRIVATE).contains("cellular_aircraft") ||
+                HardwareLock.busy.value
+            ) {
                 FccViewModel.logServiceEvent(
-                    "NOTIFICATION: ${selectedMode.wireValue} blocked while 4G cellular session is active"
+                    "NOTIFICATION: ${selectedMode.wireValue} blocked while 4G or hardware op is active"
                 )
                 return
             }
@@ -82,8 +84,10 @@ class AppForegroundService : Service() {
                 )
                 return
             }
-            AutoFccSelection.save(this, selectedMode)
             runCatching { FccKeepaliveService.start(this, selectedMode) }
+                .onSuccess {
+                    AutoFccSelection.save(this, selectedMode)
+                }
                 .onFailure {
                     FccViewModel.logServiceEvent(
                         "NOTIFICATION: could not start ${selectedMode.wireValue}: ${it.message}"
@@ -115,7 +119,9 @@ internal object AppForegroundNotification {
     }
 
     fun create(context: Context): Notification {
-        val selectedMode = AutoFccSelection.load(context)
+        val cellularActive = context.getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+            .contains("cellular_aircraft")
+        val selectedMode = if (cellularActive) null else AutoFccSelection.load(context)
         val accessibilityEnabled = FccKeepaliveService.isDjiFlyTextAccessEnabled(context)
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

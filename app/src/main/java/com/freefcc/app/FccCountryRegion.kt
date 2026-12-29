@@ -58,7 +58,8 @@ internal object FccCountryRegion {
             frame = frame,
             readWindowMs = readWindowMs,
             port = port,
-            autoDetectPort = port == DumlTransport.PORT
+            autoDetectPort = port == DumlTransport.PORT,
+            routeFrames = true
         )
     }
 
@@ -164,7 +165,8 @@ internal object FccCountryRegion {
             frame = buildReadFrame(),
             readWindowMs = READ_WINDOW_MS,
             port = port,
-            autoDetectPort = port == DumlTransport.PORT
+            autoDetectPort = port == DumlTransport.PORT,
+            routeFrames = true
         )
         return parseReadback(exchange.validatedPayload)
     }

@@ -182,7 +182,13 @@ fun DroneSerialCard(
                     }
 
                     IconButton(
-                        onClick = { isEditingManualSerial = !isEditingManualSerial },
+                        enabled = !isHardwareBusy,
+                        onClick = {
+                            if (!isEditingManualSerial) {
+                                inputText = manualSerial
+                            }
+                            isEditingManualSerial = !isEditingManualSerial
+                        },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
@@ -224,6 +230,7 @@ fun DroneSerialCard(
                         value = inputText,
                         onValueChange = { inputText = it.uppercase() },
                         modifier = Modifier.weight(1f),
+                        enabled = !isHardwareBusy,
                         singleLine = true,
                         placeholder = { Text("e.g. 1581F4...", color = TextMuted, fontSize = 12.sp) },
                         textStyle = androidx.compose.ui.text.TextStyle(
@@ -240,12 +247,15 @@ fun DroneSerialCard(
                         ),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = {
-                            onSetManualSerial(inputText.trim())
-                            isEditingManualSerial = false
+                            if (!isHardwareBusy) {
+                                onSetManualSerial(inputText.trim())
+                                isEditingManualSerial = false
+                            }
                         })
                     )
                     Spacer(Modifier.width(8.dp))
                     IconButton(
+                        enabled = !isHardwareBusy,
                         onClick = {
                             onSetManualSerial(inputText.trim())
                             isEditingManualSerial = false
@@ -269,6 +279,7 @@ fun DroneSerialCard(
                         color = Amber,
                         size = GlowButtonSize.COMPACT,
                         filled = false,
+                        enabled = !isHardwareBusy,
                         onClick = {
                             inputText = ""
                             onSetManualSerial("")

@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -418,11 +419,17 @@ class DumlTransport {
     private var discoveredPort: Int = -1
 
     /**
-     * Serialises every connection to the local DUML proxy. The proxy is
-     * sensitive to concurrent clients: a passive route listener must never
-     * hold a connection while a query or a frame send is in flight.
+     * Serialises every connection to a given localhost DUML proxy port across
+     * all [DumlTransport] instances so a passive route listener or model probe
+     * never shares the single-client proxy with an active query or send.
      */
-    private val proxyLock = Any()
+    private fun proxyLockFor(port: Int): Any =
+        proxyLocks.computeIfAbsent(port) { Any() }
+
+    private val discoveryLock = Any()
+
+    private fun resolvePort(port: Int): Int =
+        if (port == PORT) findWorkingPort() else port
 
     /** Returns the port that was detected, or -1 if none found yet. */
     fun getDetectedPort(): Int = discoveredPort
@@ -431,13 +438,16 @@ class DumlTransport {
         // The port is detected at connect; probing it before every connection
         // would open an empty client and can starve the real one.
         if (discoveredPort > 0) return discoveredPort
-        for (p in SCAN_PORTS) {
-            if (isReachable(p)) {
-                discoveredPort = p
-                return p
+        return synchronized(discoveryLock) {
+            if (discoveredPort > 0) return@synchronized discoveredPort
+            for (p in SCAN_PORTS) {
+                if (isReachable(p)) {
+                    discoveredPort = p
+                    return@synchronized p
+                }
             }
+            PORT // fallback to default
         }
-        return PORT // fallback to default
     }
 
     /**
@@ -502,11 +512,21 @@ class DumlTransport {
         datagram: Boolean = false,
         routeFrames: Boolean = false,
         onProgress: (Float) -> Unit = {}
-    ): SendReport = synchronized(proxyLock) {
-        sendFramesDetailedLocked(
-            frames, rounds, interFrameDelayMs, interRoundDelayMs, readWindowMs, port,
-            waitForAck, datagram, routeFrames, onProgress
-        )
+    ): SendReport {
+        if (frames.isEmpty() || rounds <= 0) return SendReport(false, emptyList())
+        if (datagram) {
+            return sendFramesDetailedLocked(
+                frames, rounds, interFrameDelayMs, interRoundDelayMs, readWindowMs, port,
+                waitForAck, datagram = true, routeFrames, onProgress
+            )
+        }
+        val effectivePort = resolvePort(port)
+        return synchronized(proxyLockFor(effectivePort)) {
+            sendFramesDetailedLocked(
+                frames, rounds, interFrameDelayMs, interRoundDelayMs, readWindowMs, effectivePort,
+                waitForAck, datagram = false, routeFrames, onProgress
+            )
+        }
     }
 
     private fun sendFramesDetailedLocked(
@@ -523,9 +543,8 @@ class DumlTransport {
     ): SendReport {
         if (frames.isEmpty() || rounds <= 0) return SendReport(false, emptyList())
 
-        // If port is the default (40009), scan for the actual working port.
-        // If port is explicitly set (e.g. 40007 for LED), use it directly.
-        val effectivePort = if (!datagram && port == PORT) findWorkingPort() else port
+        // effectivePort was already resolved and locked by sendFramesDetailed.
+        val effectivePort = port
 
         // Resolve the route table once for the whole apply, then send the same
         // ordered batch in every round (a later observation does not rewrite
@@ -609,19 +628,21 @@ class DumlTransport {
         windowMs: Int = 500,
         port: Int = PORT,
         observations: FccRouting.Observations? = null
-    ): ByteArray? = synchronized(proxyLock) {
-        sendAndAwaitResponseLocked(frame, windowMs, port, observations)
+    ): ByteArray? {
+        val effectivePort = resolvePort(port)
+        return synchronized(proxyLockFor(effectivePort)) {
+            sendAndAwaitResponseLocked(frame, windowMs, effectivePort, observations)
+        }
     }
 
     private fun sendAndAwaitResponseLocked(
         frame: ByteArray,
         windowMs: Int,
-        port: Int,
+        effectivePort: Int,
         observations: FccRouting.Observations?
     ): ByteArray? {
         var socket: Socket? = null
         try {
-            val effectivePort = if (port == PORT) findWorkingPort() else port
             val outFrame = routeFrame(frame)
             socket = Socket()
             socket.connect(InetSocketAddress(HOST, effectivePort), CONNECT_TIMEOUT_MS)
@@ -672,8 +693,13 @@ class DumlTransport {
      *
      * @return response payload, or null if no response was received
      */
-    fun sendAndReceive(frame: ByteArray, readWindowMs: Int = 500, port: Int = PORT): ByteArray? {
-        return sendAndReceiveRaw(frame, readWindowMs, port).validatedPayload
+    fun sendAndReceive(
+        frame: ByteArray,
+        readWindowMs: Int = 500,
+        port: Int = PORT,
+        routeFrames: Boolean = true
+    ): ByteArray? {
+        return sendAndReceiveRaw(frame, readWindowMs, port, routeFrames = routeFrames).validatedPayload
     }
 
     /** Sends one already-built frame to the exact requested port. */
@@ -681,9 +707,10 @@ class DumlTransport {
         frame: ByteArray,
         readWindowMs: Int = 80,
         port: Int = PORT,
+        routeFrames: Boolean = false,
         onWriteFlushed: () -> Unit = {}
-    ): Boolean = synchronized(proxyLock) {
-        sendOneFrame(frame, readWindowMs, port, onWriteFlushed)
+    ): Boolean = synchronized(proxyLockFor(port)) {
+        sendOneFrame(if (routeFrames) routeFrame(frame) else frame, readWindowMs, port, onWriteFlushed)
     }
 
     /**
@@ -698,54 +725,63 @@ class DumlTransport {
         port: Int = PORT,
         autoDetectPort: Boolean = true,
         wireFrame: ByteArray = frame,
+        routeFrames: Boolean = false,
         onWriteFlushed: () -> Unit = {}
-    ): DumlRawExchange = synchronized(proxyLock) {
-        var socket: Socket? = null
-        var failureStage = "connect"
-        var writeCompleted = false
-        try {
-            val effectivePort = if (autoDetectPort && port == PORT) findWorkingPort() else port
-            socket = Socket()
-            socket.connect(InetSocketAddress(HOST, effectivePort), CONNECT_TIMEOUT_MS)
-            socket.tcpNoDelay = true
+    ): DumlRawExchange {
+        val effectivePort = if (autoDetectPort && port == PORT) findWorkingPort() else port
+        return synchronized(proxyLockFor(effectivePort)) {
+            var socket: Socket? = null
+            var failureStage = "connect"
+            var writeCompleted = false
+            try {
+                val expectedFrame = if (routeFrames) routeFrame(frame) else frame
+                val actualWire = if (routeFrames) {
+                    if (wireFrame === frame) expectedFrame else routeFrame(wireFrame)
+                } else {
+                    wireFrame
+                }
+                socket = Socket()
+                socket.connect(InetSocketAddress(HOST, effectivePort), CONNECT_TIMEOUT_MS)
+                socket.tcpNoDelay = true
 
-            failureStage = "write"
-            socket.getOutputStream().apply { write(wireFrame); flush() }
-            writeCompleted = true
-            failureStage = "read"
-            onWriteFlushed()
-
-            // The controller proxy may emit unsolicited telemetry before the
-            // response to our request. Consume complete unrelated frames until
-            // the strict validator finds the matching route/sequence/cmd or the
-            // caller's overall read window expires.
-            val result = readDumlStream(
-                input = socket.getInputStream(),
-                socket = socket,
-                deadlineNanos = System.nanoTime() +
-                    readWindowMs.coerceAtLeast(1) * 1_000_000L,
-                maxFrames = Int.MAX_VALUE,
-                matcher = { response -> DumlBuilder.validateResponse(frame, response) }
-            )
-            return@synchronized DumlRawExchange(
-                matchedFrame = result.matchedFrame,
-                validatedPayload = result.matchedPayload,
-                lastCompleteUnmatchedFrame = result.lastCompleteUnmatchedFrame,
-                partialTail = result.partialTail,
+                failureStage = "write"
+                socket.getOutputStream().apply { write(actualWire); flush() }
                 writeCompleted = true
-            )
+                failureStage = "read"
+                onWriteFlushed()
 
-        } catch (_: Exception) {
-            return@synchronized DumlRawExchange(
-                matchedFrame = null,
-                validatedPayload = null,
-                lastCompleteUnmatchedFrame = null,
-                partialTail = null,
-                writeCompleted = writeCompleted,
-                failureStage = failureStage
-            )
-        } finally {
-            try { socket?.close() } catch (_: IOException) {}
+                // The controller proxy may emit unsolicited telemetry before the
+                // response to our request. Consume complete unrelated frames until
+                // the strict validator finds the matching route/sequence/cmd or the
+                // caller's overall read window expires.
+                val result = readDumlStream(
+                    input = socket.getInputStream(),
+                    socket = socket,
+                    deadlineNanos = System.nanoTime() +
+                        readWindowMs.coerceAtLeast(1) * 1_000_000L,
+                    maxFrames = Int.MAX_VALUE,
+                    matcher = { response -> DumlBuilder.validateResponse(expectedFrame, response) }
+                )
+                return@synchronized DumlRawExchange(
+                    matchedFrame = result.matchedFrame,
+                    validatedPayload = result.matchedPayload,
+                    lastCompleteUnmatchedFrame = result.lastCompleteUnmatchedFrame,
+                    partialTail = result.partialTail,
+                    writeCompleted = true
+                )
+
+            } catch (_: Exception) {
+                return@synchronized DumlRawExchange(
+                    matchedFrame = null,
+                    validatedPayload = null,
+                    lastCompleteUnmatchedFrame = null,
+                    partialTail = null,
+                    writeCompleted = writeCompleted,
+                    failureStage = failureStage
+                )
+            } finally {
+                try { socket?.close() } catch (_: IOException) {}
+            }
         }
     }
 
@@ -763,28 +799,30 @@ class DumlTransport {
         require(durationMs in 100..10_000) { "invalid_duration_ms" }
         require(maxFrames in 1..128) { "invalid_max_frames" }
 
-        val frames = ArrayList<ByteArray>(minOf(maxFrames, 64))
-        var socket: Socket? = null
-        try {
-            socket = Socket()
-            socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
-            socket.tcpNoDelay = true
-            val deadlineNanos = System.nanoTime() + durationMs * 1_000_000L
-            frames.addAll(
-                readDumlStream(
-                    input = socket.getInputStream(),
-                    socket = socket,
-                    deadlineNanos = deadlineNanos,
-                    maxFrames = maxFrames,
-                    matcher = null
-                ).completeFrames
-            )
-        } catch (_: Exception) {
-            // Return any complete frames already captured before disconnect.
-        } finally {
-            try { socket?.close() } catch (_: IOException) {}
+        return synchronized(proxyLockFor(port)) {
+            val frames = ArrayList<ByteArray>(minOf(maxFrames, 64))
+            var socket: Socket? = null
+            try {
+                socket = Socket()
+                socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
+                socket.tcpNoDelay = true
+                val deadlineNanos = System.nanoTime() + durationMs * 1_000_000L
+                frames.addAll(
+                    readDumlStream(
+                        input = socket.getInputStream(),
+                        socket = socket,
+                        deadlineNanos = deadlineNanos,
+                        maxFrames = maxFrames,
+                        matcher = null
+                    ).completeFrames
+                )
+            } catch (_: Exception) {
+                // Return any complete frames already captured before disconnect.
+            } finally {
+                try { socket?.close() } catch (_: IOException) {}
+            }
+            frames
         }
-        return frames
     }
 
     /**
@@ -803,44 +841,46 @@ class DumlTransport {
         require(durationMs in 100..10_000) { "invalid_duration_ms" }
         require(maxBytes in 1..65_536) { "invalid_max_bytes" }
 
-        var socket: Socket? = null
-        var failureStage = "connect"
-        var writeCompleted = false
-        try {
-            socket = Socket()
-            socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
-            socket.tcpNoDelay = true
-            failureStage = "write"
-            socket.getOutputStream().apply {
-                write(wire)
-                flush()
-            }
-            writeCompleted = true
-            failureStage = "read"
-            onWriteFlushed()
+        return synchronized(proxyLockFor(port)) {
+            var socket: Socket? = null
+            var failureStage = "connect"
+            var writeCompleted = false
+            try {
+                socket = Socket()
+                socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
+                socket.tcpNoDelay = true
+                failureStage = "write"
+                socket.getOutputStream().apply {
+                    write(wire)
+                    flush()
+                }
+                writeCompleted = true
+                failureStage = "read"
+                onWriteFlushed()
 
-            val deadlineNanos = System.nanoTime() + durationMs * 1_000_000L
-            val readResult = readBoundedWire(
-                input = socket.getInputStream(),
-                maxBytes = maxBytes,
-                deadlineNanos = deadlineNanos,
-                setReadTimeout = { socket.soTimeout = it }
-            )
-            return WireExchangeResult(
-                writeCompleted = true,
-                responseBytes = readResult.bytes,
-                failureStage = if (readResult.termination == WireReadTermination.IO_ERROR) "read" else null,
-                termination = readResult.termination
-            )
-        } catch (_: Exception) {
-            return WireExchangeResult(
-                writeCompleted = writeCompleted,
-                responseBytes = ByteArray(0),
-                failureStage = failureStage,
-                termination = WireReadTermination.IO_ERROR
-            )
-        } finally {
-            try { socket?.close() } catch (_: IOException) {}
+                val deadlineNanos = System.nanoTime() + durationMs * 1_000_000L
+                val readResult = readBoundedWire(
+                    input = socket.getInputStream(),
+                    maxBytes = maxBytes,
+                    deadlineNanos = deadlineNanos,
+                    setReadTimeout = { socket.soTimeout = it }
+                )
+                WireExchangeResult(
+                    writeCompleted = true,
+                    responseBytes = readResult.bytes,
+                    failureStage = if (readResult.termination == WireReadTermination.IO_ERROR) "read" else null,
+                    termination = readResult.termination
+                )
+            } catch (_: Exception) {
+                WireExchangeResult(
+                    writeCompleted = writeCompleted,
+                    responseBytes = ByteArray(0),
+                    failureStage = failureStage,
+                    termination = WireReadTermination.IO_ERROR
+                )
+            } finally {
+                try { socket?.close() } catch (_: IOException) {}
+            }
         }
     }
 
@@ -885,41 +925,41 @@ class DumlTransport {
      * Passively listens for telemetry and extracts the aircraft serial,
      * reassembling 55 CC 30 75 length-prefixed chunks when present.
      */
-    private fun listenForSerial(timeoutMs: Int, requestedPort: Int?): String = synchronized(proxyLock) {
-        var socket: Socket? = null
-        try {
-            val port = requestedPort ?: findWorkingPort()
-            socket = Socket()
-            socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
-            socket.soTimeout = 200
+    private fun listenForSerial(timeoutMs: Int, requestedPort: Int?): String {
+        val port = requestedPort ?: findWorkingPort()
+        return synchronized(proxyLockFor(port)) {
+            var socket: Socket? = null
+            try {
+                socket = Socket()
+                socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
+                socket.soTimeout = 200
 
-            val acc = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            val input = socket.getInputStream()
-            val deadline = System.currentTimeMillis() + timeoutMs
+                val acc = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                val input = socket.getInputStream()
+                val deadline = System.currentTimeMillis() + timeoutMs
 
-            while (System.currentTimeMillis() < deadline && acc.size() < 524288) {
-                try {
-                    val n = input.read(buf)
-                    if (n > 0) {
-                        acc.write(buf, 0, n)
-                        val bytes = acc.toByteArray()
-                        learnedRoutes.record(bytes)
-                        val fromParser = SerialParser.extract(bytes, final = false)
-                        if (fromParser.isNotEmpty()) return@synchronized fromParser
-                        val s = extractSerialAdvanced(bytes)
-                        if (s.isNotEmpty()) return@synchronized s
-                    } else if (n < 0) break
-                } catch (_: IOException) { /* read timeout — keep trying */ }
-            }
-            val bytes = acc.toByteArray()
-            val fromParser = SerialParser.extract(bytes, final = true)
-            if (fromParser.isNotEmpty()) return@synchronized fromParser
-            val fallback = extractSerialAdvanced(bytes)
-            if (fallback.isNotEmpty()) return@synchronized fallback
-        } catch (_: Exception) { /* connection failed */ }
-        finally { try { socket?.close() } catch (_: IOException) {} }
-        ""
+                while (System.currentTimeMillis() < deadline && acc.size() < 524288) {
+                    try {
+                        val n = input.read(buf)
+                        if (n > 0) {
+                            acc.write(buf, 0, n)
+                            val bytes = acc.toByteArray()
+                            learnedRoutes.record(bytes)
+                            val fromParser = SerialParser.extract(bytes, final = false)
+                            if (fromParser.isNotEmpty()) return@synchronized fromParser
+                        } else if (n < 0) break
+                    } catch (_: IOException) { /* read timeout — keep trying */ }
+                }
+                val bytes = acc.toByteArray()
+                val fromParser = SerialParser.extract(bytes, final = true)
+                if (fromParser.isNotEmpty()) return@synchronized fromParser
+                val fallback = extractSerialAdvanced(bytes)
+                if (fallback.isNotEmpty()) return@synchronized fallback
+            } catch (_: Exception) { /* connection failed */ }
+            finally { try { socket?.close() } catch (_: IOException) {} }
+            ""
+        }
     }
 
     /**
@@ -946,7 +986,7 @@ class DumlTransport {
     }
 
     /** Writes a frame then reads whatever the proxy returns within the window. */
-    private fun sendAndReadRaw(frame: ByteArray, windowMs: Int, port: Int): ByteArray = synchronized(proxyLock) {
+    private fun sendAndReadRaw(frame: ByteArray, windowMs: Int, port: Int): ByteArray = synchronized(proxyLockFor(port)) {
         var socket: Socket? = null
         return@synchronized try {
             socket = Socket()
@@ -1080,14 +1120,16 @@ class DumlTransport {
      * anything and teaches the live route table. Returns false when the proxy
      * could not be opened.
      */
-    fun listenTcpPassive(timeoutMs: Int = 600, port: Int = 0): Boolean = synchronized(proxyLock) {
-        listenTcpPassiveLocked(timeoutMs, port)
+    fun listenTcpPassive(timeoutMs: Int = 600, port: Int = 0): Boolean {
+        val effectivePort = if (port > 0) port else findWorkingPort()
+        return synchronized(proxyLockFor(effectivePort)) {
+            listenTcpPassiveLocked(timeoutMs, effectivePort)
+        }
     }
 
-    private fun listenTcpPassiveLocked(timeoutMs: Int, port: Int): Boolean {
+    private fun listenTcpPassiveLocked(timeoutMs: Int, effectivePort: Int): Boolean {
         var socket: Socket? = null
         return try {
-            val effectivePort = if (port > 0) port else findWorkingPort()
             socket = Socket()
             socket.connect(InetSocketAddress(HOST, effectivePort), CONNECT_TIMEOUT_MS)
             socket.soTimeout = 200
@@ -1296,20 +1338,22 @@ class DumlTransport {
     }
 
     /** Opens the local DUML proxy, writes one frame and closes it. */
-    internal fun writeTcpOnce(frame: ByteArray): Boolean = synchronized(proxyLock) {
-        try {
-            val port = findWorkingPort()
-            Socket().use { socket ->
-                socket.tcpNoDelay = true
-                socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
-                socket.getOutputStream().apply {
-                    write(routeFrame(frame))
-                    flush()
+    internal fun writeTcpOnce(frame: ByteArray): Boolean {
+        val port = findWorkingPort()
+        return synchronized(proxyLockFor(port)) {
+            try {
+                Socket().use { socket ->
+                    socket.tcpNoDelay = true
+                    socket.connect(InetSocketAddress(HOST, port), CONNECT_TIMEOUT_MS)
+                    socket.getOutputStream().apply {
+                        write(routeFrame(frame))
+                        flush()
+                    }
+                    true
                 }
-                true
+            } catch (_: IOException) {
+                false
             }
-        } catch (_: IOException) {
-            false
         }
     }
 
@@ -1542,7 +1586,7 @@ class DumlTransport {
             socket.connect(LocalSocketAddress(WLM_ABSTRACT, LocalSocketAddress.Namespace.ABSTRACT))
             val out = socket.getOutputStream()
 
-            for (frame in frames) {
+            frames.forEachIndexed { index, frame ->
                 try {
                     out.apply { write(routeFrame(frame)); flush() }
                 } catch (_: IOException) {
@@ -1550,7 +1594,9 @@ class DumlTransport {
                 }
                 sent++
                 onProgress(sent.toFloat() / total)
-                if (interFrameDelayMs > 0) Thread.sleep(interFrameDelayMs)
+                if (interFrameDelayMs > 0 && index < frames.lastIndex) {
+                    Thread.sleep(interFrameDelayMs)
+                }
             }
 
             if (!allSuccess || responseTimeoutMs <= 0) {
@@ -1573,14 +1619,16 @@ class DumlTransport {
             while (System.nanoTime() < deadline) {
                 val n = try {
                     input.read(buf)
-                } catch (_: IOException) {
+                } catch (_: SocketTimeoutException) {
                     // Short read timeout — re-check the deadline.
                     continue
+                } catch (_: IOException) {
+                    break
                 }
                 // EOF: peer closed — no response is coming, stop immediately.
                 if (n <= 0) break
                 val combined = ByteArray(pending.size + n)
-                pending.copyInto(combined, 0, pending.size)
+                pending.copyInto(combined)
                 buf.copyInto(combined, pending.size, 0, n)
                 pending = combined
 
@@ -1751,6 +1799,9 @@ class DumlTransport {
     companion object {
         /** Routes learned from received frames, shared by every transport instance. */
         internal val learnedRoutes = FccRouting.Observations()
+
+        /** Process-wide per-port mutexes serialising local DUML proxy sockets. */
+        private val proxyLocks = ConcurrentHashMap<Int, Any>()
 
         private const val HOST = "127.0.0.1"
         const val PORT = 40009       // Standard DUML proxy port (FCC, CE, device info)

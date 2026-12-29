@@ -84,6 +84,12 @@ class LanControlTest {
                 appliedVia = "Routed WLM",
                 wirelessOnly = true,
                 cellularSession = false,
+                selectedAutoMode = AutoFccMode.PERIODIC_10S,
+                fccOutcome = "verified",
+                fccDetail = "Readback confirms US",
+                regionReadback = "US",
+                lastAckSummary = "ACKs: 2/2",
+                fourGLinkMode = "HYBRID",
                 diagnosticReport = "FCC Diagnostic\nline 2",
                 aircraftFirmware = "01.00.0900"
             ),
@@ -103,6 +109,13 @@ class LanControlTest {
         assertTrue(json.contains("\"applied_via\":\"Routed WLM\""))
         assertTrue(json.contains("\"wireless_only\":true"))
         assertTrue(json.contains("\"cellular_session\":false"))
+        assertTrue(json.contains("\"auto_fcc\":true"))
+        assertTrue(json.contains("\"selected_auto_mode\":\"periodic_5s\""))
+        assertTrue(json.contains("\"fcc_outcome\":\"verified\""))
+        assertTrue(json.contains("\"fcc_detail\":\"Readback confirms US\""))
+        assertTrue(json.contains("\"region_readback\":\"US\""))
+        assertTrue(json.contains("\"last_ack_summary\":\"ACKs: 2/2\""))
+        assertTrue(json.contains("\"four_g_link_mode\":\"HYBRID\""))
         assertTrue(json.contains("\"fcc_enabled\":null"))
         assertTrue(json.contains("\"fcc_sequence_written\":true"))
         assertTrue(json.contains("\"fcc_write_state\":\"written_current_process\""))
@@ -118,6 +131,8 @@ class LanControlTest {
         )
         assertTrue(blank.contains("\"diagnostic_report\":\"\""))
         assertTrue(blank.contains("\"aircraft_firmware\":\"\""))
+        assertTrue(blank.contains("\"auto_fcc\":false"))
+        assertTrue(blank.contains("\"selected_auto_mode\":null"))
         assertTrue(blank.contains("\"fcc_enabled\":null"))
         assertTrue(blank.contains("\"fcc_write_state\":\"unknown\""))
         assertTrue(blank.contains("\"keepalive_requested\":false"))

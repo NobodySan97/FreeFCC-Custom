@@ -376,11 +376,23 @@ class FloatingButtonService : Service() {
     private var lastVibratedCountry: String? = null
 
     private fun applyRegion(country: String) {
+        val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+        if (prefs.contains("cellular_aircraft")) {
+            mainHandler.post {
+                android.widget.Toast.makeText(
+                    this,
+                    "4G session active — stop 4G in the app before changing region.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            return
+        }
         if (country == "DE") {
             // Restoring CE must stop Auto FCC first, otherwise the next
             // background tick re-applies FCC right after the restore.
             AutoFccSelection.save(this, null)
             FccKeepaliveService.stop(this)
+            FccRuntime.tracker.clearWriteEvidence()
             AppForegroundService.refresh(this)
             mainHandler.post { updateStatusDisplay() }
         }
@@ -390,6 +402,17 @@ class FloatingButtonService : Service() {
                 ?: transport.getDetectedPort().takeIf { it > 0 }
                 ?: DumlTransport.PORT
             val hardwareLease = HardwareLock.tryBeginWithin(2_500) ?: return@launch
+            if (prefs.contains("cellular_aircraft")) {
+                hardwareLease.close()
+                mainHandler.post {
+                    android.widget.Toast.makeText(
+                        this@FloatingButtonService,
+                        "4G session active — stop 4G in the app before changing region.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@launch
+            }
             val sessionLease = DumlPortSessionLock.tryBegin(port)
             if (sessionLease == null) {
                 hardwareLease.close()
@@ -460,26 +483,36 @@ class FloatingButtonService : Service() {
 
     private fun toggleAutoFccHomePoint() {
         val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
-        if (prefs.contains("cellular_aircraft")) {
+        if (prefs.contains("cellular_aircraft") || HardwareLock.busy.value) {
             android.widget.Toast.makeText(
                 this,
-                "4G session active — stop 4G in the app before enabling Auto FCC.",
+                "4G session or radio operation active — try again after it finishes.",
                 android.widget.Toast.LENGTH_SHORT
             ).show()
             return
         }
         val currentMode = AutoFccSelection.load(this)
-        if (currentMode == AutoFccMode.HOME_POINT_TEXT) {
-            // Disable Auto FCC
+        if (currentMode != null) {
+            // Disable whichever Auto FCC mode is active (Home Point or Periodic 10s)
             AutoFccSelection.save(this, null)
             FccKeepaliveService.stop(this)
             AppForegroundService.refresh(this)
         } else {
             // Enable Auto FCC Home Point Mode
             if (FccKeepaliveService.isDjiFlyTextAccessEnabled(this)) {
-                AutoFccSelection.save(this, AutoFccMode.HOME_POINT_TEXT)
-                FccKeepaliveService.start(this, AutoFccMode.HOME_POINT_TEXT)
-                AppForegroundService.refresh(this)
+                val started = runCatching {
+                    FccKeepaliveService.start(this, AutoFccMode.HOME_POINT_TEXT)
+                }.onFailure { err ->
+                    android.widget.Toast.makeText(
+                        this,
+                        "Could not start Auto FCC: ${err.message ?: "error"}",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }.isSuccess
+                if (started) {
+                    AutoFccSelection.save(this, AutoFccMode.HOME_POINT_TEXT)
+                    AppForegroundService.refresh(this)
+                }
             } else {
                 // Prompt user to enable Accessibility
                 hideMiniMenu()
@@ -497,25 +530,35 @@ class FloatingButtonService : Service() {
     }
 
     private fun updateStatusDisplay() {
-        val currentMode = AutoFccSelection.load(this)
-        val isHomePointActive = (currentMode == AutoFccMode.HOME_POINT_TEXT)
+        val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+        val cellularActive = prefs.contains("cellular_aircraft")
+        val currentMode = if (cellularActive) null else AutoFccSelection.load(this)
+        val isAutoActive = currentMode != null
 
-        if (isHomePointActive) {
+        if (isAutoActive) {
             floatingTextView?.text = "FCC ⚡"
             floatingTextView?.setTextColor(Color.parseColor("#4CAF50"))
             floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#4CAF50"))
 
-            autoFccStatusTextView?.text = "Auto FCC: 🟢 ON (Home Point)"
+            autoFccStatusTextView?.text = if (currentMode == AutoFccMode.HOME_POINT_TEXT) {
+                "Auto FCC: 🟢 ON (Home Point)"
+            } else {
+                "Auto FCC: 🟢 ON (Periodic 10s)"
+            }
             autoFccStatusTextView?.setTextColor(Color.parseColor("#4CAF50"))
 
             toggleAutoButton?.text = "⏹️ Disable Auto FCC"
             toggleAutoButton?.background = createButtonDrawable("#991F26")
         } else {
-            floatingTextView?.text = "FCC"
+            floatingTextView?.text = if (cellularActive) "4G" else "FCC"
             floatingTextView?.setTextColor(Color.parseColor("#FFFF9D4D"))
             floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#FFFF9D4D"))
 
-            autoFccStatusTextView?.text = "Auto FCC: 🔴 OFF"
+            autoFccStatusTextView?.text = if (cellularActive) {
+                "Auto FCC: ⏸ PAUSED (4G active)"
+            } else {
+                "Auto FCC: 🔴 OFF"
+            }
             autoFccStatusTextView?.setTextColor(Color.parseColor("#9EADB8"))
 
             toggleAutoButton?.text = "⚡ Enable Home Point Auto FCC"

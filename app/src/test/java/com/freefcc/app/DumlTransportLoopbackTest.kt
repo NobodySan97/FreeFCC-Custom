@@ -165,4 +165,56 @@ class DumlTransportLoopbackTest {
             DumlTransport.learnedRoutes.clear()
         }
     }
+
+    @Test
+    fun sendAndReceive_respectsRouteFramesFlag() {
+        val telemetry = DumlBuilder().buildFrame(
+            DumlFrame(sender = 0x49, cmdType = 0, cmdSet = 3, cmdId = 12, dst = 130, payload = byteArrayOf(1))
+        )
+        DumlTransport.learnedRoutes.clear()
+        DumlTransport.learnedRoutes.record(telemetry)
+        try {
+            val query = frame(7, 0x30, 9, "0102")
+            val expectedReplyPayload = byteArrayOf(0x00, 0x55, 0x53, 0x00)
+            ServerSocket(0).use { server ->
+                val seenDst = Collections.synchronizedList(mutableListOf<Int>())
+                val acceptor = thread(isDaemon = true) {
+                    repeat(2) {
+                        server.accept().use { socket ->
+                            val req = readFrame(DataInputStream(socket.getInputStream()))
+                            val sender = req[4].toInt() and 0xFF
+                            val dst = req[5].toInt() and 0xFF
+                            seenDst.add(dst)
+                            val seq = (req[6].toInt() and 0xFF) or ((req[7].toInt() and 0xFF) shl 8)
+                            val cmdSet = req[9].toInt() and 0xFF
+                            val cmdId = req[10].toInt() and 0xFF
+                            val ack = DumlBuilder(initialSequence = seq).buildFrame(
+                                DumlFrame(
+                                    sender = dst,
+                                    cmdType = 0x80,
+                                    cmdSet = cmdSet,
+                                    cmdId = cmdId,
+                                    dst = sender,
+                                    payload = expectedReplyPayload
+                                )
+                            )
+                            socket.getOutputStream().write(ack)
+                            socket.getOutputStream().flush()
+                        }
+                    }
+                }
+
+                val transport = DumlTransport()
+                val routedReply = transport.sendAndReceive(query, readWindowMs = 200, port = server.localPort)
+                val rawReply = transport.sendAndReceive(query, readWindowMs = 200, port = server.localPort, routeFrames = false)
+                acceptor.join(5_000)
+
+                assertEquals(listOf(0x49, 9), seenDst.toList())
+                assertTrue(routedReply != null && routedReply.contentEquals(expectedReplyPayload))
+                assertTrue(rawReply != null && rawReply.contentEquals(expectedReplyPayload))
+            }
+        } finally {
+            DumlTransport.learnedRoutes.clear()
+        }
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -41,29 +42,40 @@ fun ProgressDisplay(
     ) {
         Text(label, color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(BgLight)
-        ) {
+        if (safeProgress <= 0f) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = startColor,
+                trackColor = BgLight
+            )
+        } else {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(safeProgress)
+                    .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Brush.horizontalGradient(listOf(startColor, endColor)))
+                    .background(BgLight)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(safeProgress)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Brush.horizontalGradient(listOf(startColor, endColor)))
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "${(safeProgress * 100).toInt()}%",
+                color = TextGray,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "${(safeProgress * 100).toInt()}%",
-            color = TextGray,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium
-        )
     }
 }
 

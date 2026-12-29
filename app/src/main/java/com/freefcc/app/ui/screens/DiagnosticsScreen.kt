@@ -1,6 +1,10 @@
 package com.freefcc.app.ui.screens
 
+import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +26,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
@@ -43,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -87,6 +93,7 @@ fun DiagnosticsScreen(
         onSetLed = { on -> viewModel.setLed(on) },
         onRefreshLedState = { viewModel.refreshLedState() },
         onRunFccDiagnostic = { viewModel.runFccDiagnostic() },
+        onQueryDeviceInfo = { viewModel.queryDeviceInfo() },
         modifier = modifier
     )
 }
@@ -101,10 +108,12 @@ fun DiagnosticsScreenContent(
     onSetLed: (Boolean) -> Unit,
     onRefreshLedState: () -> Unit,
     onRunFccDiagnostic: () -> Unit = {},
+    onQueryDeviceInfo: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var isLogsCleared by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -168,6 +177,42 @@ fun DiagnosticsScreenContent(
                 Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Refresh Drone Identity", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onQueryDeviceInfo,
+                enabled = state.isConnected && !state.isHardwareBusy && !state.isQueryingInfo,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
+                border = BorderStroke(1.dp, BrandCyan.copy(0.5f)),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Icon(Icons.Outlined.Info, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (state.isQueryingInfo) "Querying Controller Version..." else "Query Controller Version",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (state.deviceInfo.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = Color(0xFF0F141C),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        state.deviceInfo,
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
             }
         }
 
@@ -293,10 +338,19 @@ fun DiagnosticsScreenContent(
                 )
             }
 
+            if (state.isKeepaliveRunning && !state.isRunningDiagnostic) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Tip: stop Auto-FCC first so it does not interleave with the diagnostic.",
+                    color = Amber,
+                    fontSize = 11.sp
+                )
+            }
+
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = onRunFccDiagnostic,
-                enabled = !state.isRunningDiagnostic && !state.isHardwareBusy && !state.cellularSession,
+                enabled = state.isConnected && !state.isRunningDiagnostic && !state.isHardwareBusy && !state.cellularSession,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = BrandOrange)
@@ -329,6 +383,22 @@ fun DiagnosticsScreenContent(
                     ) {
                         Icon(Icons.Default.ContentCopy, "Copy diagnostic report", tint = BrandCyan, modifier = Modifier.size(16.dp))
                     }
+                    IconButton(
+                        onClick = {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, state.diagnosticReport)
+                            }
+                            try {
+                                context.startActivity(Intent.createChooser(sendIntent, "Share FCC diagnostic"))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "No app available to share diagnostics", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Share, "Share diagnostic report", tint = BrandCyan, modifier = Modifier.size(16.dp))
+                    }
                 }
                 Surface(
                     color = Color(0xFF0F141C),
@@ -341,7 +411,10 @@ fun DiagnosticsScreenContent(
                         fontSize = 10.5.sp,
                         lineHeight = 14.sp,
                         fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(10.dp)
+                        softWrap = false,
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(10.dp)
                     )
                 }
             }
@@ -461,55 +534,63 @@ fun DiagnosticsScreenContent(
             }
 
             Spacer(Modifier.height(6.dp))
-            Text(
-                state.ledStatus.ifEmpty { "LED state not verified yet." },
-                color = TextSecondary,
-                fontSize = 11.5.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-            if (state.isLedBusy) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    CircularProgressIndicator(color = BrandCyan, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("LED command in progress...", color = BrandCyan, fontSize = 12.sp)
-                }
+            if (state.controllerModel.equals("rm700", ignoreCase = true)) {
+                Text(
+                    "LED control is not available on this controller.",
+                    color = TextMuted,
+                    fontSize = 11.5.sp
+                )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Button(
-                        onClick = { onSetLed(true) },
-                        enabled = !state.isLedBusy && !state.isHardwareBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusGreen, contentColor = Color(0xFF0C0E11)),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
+                Text(
+                    state.ledStatus.ifEmpty { "LED state not verified yet." },
+                    color = TextSecondary,
+                    fontSize = 11.5.sp
+                )
+
+                Spacer(Modifier.height(10.dp))
+                if (state.isLedBusy) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                     ) {
-                        Text("Turn ON LED", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        CircularProgressIndicator(color = BrandCyan, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("LED command in progress...", color = BrandCyan, fontSize = 12.sp)
                     }
-                    Button(
-                        onClick = { onSetLed(false) },
-                        enabled = !state.isLedBusy && !state.isHardwareBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = Color.White),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Turn OFF LED", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = onRefreshLedState,
-                        enabled = !state.isLedBusy && !state.isHardwareBusy,
-                        border = BorderStroke(1.dp, BrandCyan.copy(0.6f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Verify", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Button(
+                            onClick = { onSetLed(true) },
+                            enabled = !state.isLedBusy && !state.isHardwareBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusGreen, contentColor = Color(0xFF0C0E11)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Turn ON LED", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { onSetLed(false) },
+                            enabled = !state.isLedBusy && !state.isHardwareBusy,
+                            colors = ButtonDefaults.buttonColors(containerColor = StatusRed, contentColor = Color.White),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Turn OFF LED", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = onRefreshLedState,
+                            enabled = !state.isLedBusy && !state.isHardwareBusy,
+                            border = BorderStroke(1.dp, BrandCyan.copy(0.6f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Verify", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -537,7 +618,8 @@ fun DiagnosticsScreenContent(
                     // Copy Logs Button
                     IconButton(
                         onClick = {
-                            val logText = state.logMessages.joinToString("\n")
+                            val header = "FreeFCC ${FccViewModel.APP_VERSION} · ${state.controllerModel.ifEmpty { "unknown" }} · Android ${Build.VERSION.RELEASE}\n"
+                            val logText = header + state.logMessages.asReversed().joinToString("\n")
                             clipboardManager.setText(AnnotatedString(logText))
                         },
                         enabled = state.logMessages.isNotEmpty() && !isLogsCleared,

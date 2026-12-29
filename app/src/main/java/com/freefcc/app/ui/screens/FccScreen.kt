@@ -326,6 +326,7 @@ fun FccScreenContent(
         AutoFccModesCard(
             selectedAutoMode = state.selectedAutoMode,
             isFloatingButtonEnabled = state.isFloatingButtonEnabled,
+            isHardwareBusy = state.isHardwareBusy,
             autoModesLocked = state.cellularSession || state.is4gBusy ||
                 state.wirelessOnly || state.fccPath != FccPath.LEGACY,
             lockReason = when {
@@ -344,6 +345,8 @@ fun FccScreenContent(
         // 7. DJI Fly Quick Launch & System Status Card
         DjiFlyQuickLaunchCard(
             isFccEnabled = state.isFccEnabled,
+            fccOutcome = state.fccOutcome,
+            regionReadback = state.regionReadback,
             isConnected = state.isConnected,
             isHardwareBusy = state.isHardwareBusy,
             onLaunchDjiFly = onLaunchDjiFly
@@ -485,18 +488,26 @@ private fun FccPowerControlCard(
 ) {
     val cardBorder = if (state.isFccEnabled) StatusGreen.copy(alpha = 0.5f) else BrandOrange.copy(alpha = 0.35f)
     val presentation = fccUiPresentation(writeEvidence = state.isFccEnabled)
-    val badgeTitle = when (state.fccOutcome) {
-        "verified" -> "FCC REGION VERIFIED"
-        "sent" -> "FCC FRAMES SENT"
-        "mismatch" -> "FCC NOT CONFIRMED"
-        "failed" -> "FCC APPLY FAILED"
+    val isCeAction = state.message.startsWith("CE restore", ignoreCase = true) ||
+        (state.appliedVia.startsWith("CE", ignoreCase = true) && !state.message.startsWith("FCC", ignoreCase = true))
+    val badgeTitle = when {
+        state.cellularSession -> "FCC PAUSED (4G ACTIVE)"
+        state.isFccEnabled && state.fccOutcome == "verified" -> "FCC REGION VERIFIED"
+        isCeAction && state.fccOutcome == "verified" -> "CE REGION VERIFIED"
+        state.isFccEnabled && state.fccOutcome == "sent" -> "FCC FRAMES SENT"
+        isCeAction && state.fccOutcome == "sent" -> "CE RESTORE SENT"
+        state.fccOutcome == "mismatch" -> if (isCeAction) "CE NOT CONFIRMED" else "FCC NOT CONFIRMED"
+        state.fccOutcome == "failed" -> if (isCeAction) "CE RESTORE FAILED" else "FCC APPLY FAILED"
         else -> presentation.badgeTitle
     }
-    val badgeDetail = when (state.fccOutcome) {
-        "verified" -> state.fccDetail.ifEmpty { "Region readback matches the requested FCC descriptor" }
-        "sent" -> FCC_FRAMES_SENT_UNVERIFIED
-        "mismatch" -> state.fccDetail.ifEmpty { "Frames written, but the readback still shows another region" }
-        "failed" -> state.fccDetail.ifEmpty { "No frame could be written" }
+    val badgeDetail = when {
+        state.cellularSession -> "FCC is paused while the WA341 4G session holds the radio."
+        state.isFccEnabled && state.fccOutcome == "verified" -> state.fccDetail.ifEmpty { "Region readback matches the requested FCC descriptor" }
+        isCeAction && state.fccOutcome == "verified" -> state.fccDetail.ifEmpty { "Region readback confirms factory CE restore" }
+        state.isFccEnabled && state.fccOutcome == "sent" -> FCC_FRAMES_SENT_UNVERIFIED
+        isCeAction && state.fccOutcome == "sent" -> state.fccDetail.ifEmpty { "Factory CE restore frames written." }
+        state.fccOutcome == "mismatch" -> state.fccDetail.ifEmpty { "Frames written, but the readback still shows another region" }
+        state.fccOutcome == "failed" -> state.fccDetail.ifEmpty { "No frame could be written" }
         else -> presentation.detail
     }
 
@@ -514,7 +525,11 @@ private fun FccPowerControlCard(
         Spacer(Modifier.height(8.dp))
 
         // Power Gauge Ring Visualizer
-        FccPowerRingGauge(isFccEnabled = state.isFccEnabled)
+        FccPowerRingGauge(
+            isFccEnabled = state.isFccEnabled,
+            fccOutcome = state.fccOutcome,
+            regionReadback = state.regionReadback
+        )
 
         Spacer(Modifier.height(8.dp))
 
@@ -637,7 +652,7 @@ private fun FccPowerControlCard(
             filled = true,
             size = GlowButtonSize.LARGE,
             isLoading = state.isBusy,
-            enabled = !state.isHardwareBusy && !state.isBusy && !state.cellularSession && !state.is4gBusy,
+            enabled = state.isConnected && !state.isHardwareBusy && !state.isBusy && !state.cellularSession && !state.is4gBusy,
             icon = Icons.Default.Bolt,
             onClick = onEnableFcc,
             modifier = Modifier.fillMaxWidth()
@@ -658,7 +673,7 @@ private fun FccPowerControlCard(
                 color = BrandCyan,
                 filled = false,
                 size = GlowButtonSize.LARGE,
-                enabled = !state.isHardwareBusy && !state.isBusy && !state.cellularSession,
+                enabled = state.isConnected && !state.isHardwareBusy && !state.isBusy && !state.cellularSession,
                 onClick = onDisableFcc,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -670,6 +685,7 @@ private fun FccPowerControlCard(
 private fun AutoFccModesCard(
     selectedAutoMode: AutoFccMode?,
     isFloatingButtonEnabled: Boolean,
+    isHardwareBusy: Boolean,
     autoModesLocked: Boolean,
     lockReason: String?,
     onSetAutoFccMode: (AutoFccMode, Boolean) -> Unit,
@@ -717,7 +733,7 @@ private fun AutoFccModesCard(
             AutoModeToggle(
                 text = "Auto FCC - Home Point (DJI Fly Text)",
                 checked = selectedAutoMode == AutoFccMode.HOME_POINT_TEXT,
-                enabled = !autoModesLocked || selectedAutoMode == AutoFccMode.HOME_POINT_TEXT,
+                enabled = !isHardwareBusy && (!autoModesLocked || selectedAutoMode == AutoFccMode.HOME_POINT_TEXT),
                 onCheckedChange = { checked ->
                     if (checked) {
                         onRequestAccessibility()
@@ -731,7 +747,7 @@ private fun AutoFccModesCard(
             AutoModeToggle(
                 text = "Auto FCC - Periodic every 10 seconds",
                 checked = selectedAutoMode == AutoFccMode.PERIODIC_10S,
-                enabled = !autoModesLocked || selectedAutoMode == AutoFccMode.PERIODIC_10S,
+                enabled = !isHardwareBusy && (!autoModesLocked || selectedAutoMode == AutoFccMode.PERIODIC_10S),
                 onCheckedChange = { checked ->
                     onSetAutoFccMode(AutoFccMode.PERIODIC_10S, checked)
                 }
@@ -752,6 +768,8 @@ private fun AutoFccModesCard(
 @Composable
 private fun DjiFlyQuickLaunchCard(
     isFccEnabled: Boolean,
+    fccOutcome: String,
+    regionReadback: String,
     isConnected: Boolean,
     isHardwareBusy: Boolean,
     onLaunchDjiFly: () -> Unit,
@@ -784,10 +802,15 @@ private fun DjiFlyQuickLaunchCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (isFccEnabled) {
-                        "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED"
-                    } else {
-                        "Launch DJI Fly and check the transmission graph"
+                    text = when {
+                        isFccEnabled && fccOutcome == "verified" && regionReadback.isNotEmpty() ->
+                            "FCC region verified ($regionReadback) - check DJI Fly graph"
+                        isFccEnabled && fccOutcome == "verified" ->
+                            "FCC region verified - check DJI Fly graph"
+                        isFccEnabled ->
+                            "FCC frames sent - $FCC_FRAMES_SENT_UNVERIFIED"
+                        else ->
+                            "Launch DJI Fly and check the transmission graph"
                     },
                     color = TextSecondary,
                     fontSize = 11.sp

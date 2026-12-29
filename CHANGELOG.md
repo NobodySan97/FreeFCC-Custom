@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.92 - 2026-12-29
+
+- **Trasporto & Parità Upstream (`DumlTransport`, `FccCountryRegion`, `FccKeepaliveService`):**
+  - Lock per porta condiviso tra tutte le istanze in `DumlTransport` (`proxyLocks`, `discoveryLock`), protezione dell'intero ciclo `captureFrames` / `exchangeWire` / `listenForSerial` / `sendAndReadRaw` / `listenTcpPassive` / `writeTcpOnce`, e rimozione della ri-risoluzione porta dentro `sendFramesDetailedLocked`.
+  - Corretto `sendFramesUnixAwaitResponse` (`pending.copyInto` offset, distinzione `SocketTimeoutException` / `IOException`, attesa inter-frame), rimosso l'early-exit di serial parsing in `listenForSerial` e attivato `routeFrames = true` in `sendAndReceive`, `FccCountryRegion` e nel percorso bootstrap/country di `FccKeepaliveService`.
+  - Corretti `ACTION_START` (chiamata `cancelWorkers()`), controllo `cellular_aircraft` in `FccKeepaliveService.start()`, `AppForegroundService` e `FloatingButtonService`, ed evitato l'hold di `HardwareLock` durante `transport.connect()` offline in `startRadioHoldLoop`.
+- **Activity, Overlay & ViewModel (`MainActivity`, `FloatingButtonService`, `FccViewModel`):**
+  - Serializzati i prompt di notifica ed esclusione batteria in `MainActivity.onCreate()`, aggiunto ripristino automatico di `HOME_POINT_TEXT` al rientro dalle impostazioni di Accessibilità e guardia `cellular_aircraft`.
+  - Corretto `toggleAutoFccHomePoint()` nel servizio flottante per gestire anche lo stop di `PERIODIC_10S` e `clearWriteEvidence()` su ripristino `"DE"` (ri-controllando `cellular_aircraft` dopo `HardwareLock`).
+  - Verifica FCC sempre abilitata in `enableFcc()`, acquisizione lock prima di `stopKeepalive()` in `disableFcc()`, `report.allWritesOk` in `runFccDiagnostic()`, gestione `fccOutcome != "mismatch"` nel tracker runtime, aggiornamento `aircraftFirmware` da `queryDeviceInfo()`, `change4g` off-main-thread con sblocco `holdFcc(false)` coerente, fissaggio `AutoFccSelection` solo ad avvio riuscito, rimozione sfarfallio UI su `setGps()` e fallback installer non bloccato su `!canRequestPackageInstalls()`.
+- **UI Compose, Config & Test:**
+  - Badge `"WIRELESS"` in `ConnectionStateHeader`; distinzione accurata tra esiti FCC/CE, vincolo `isConnected` e stato verificato in `FccScreen` / `PowerGauge`; fix `conflict`, switch monitoraggio e vincoli 4G in `ModemScreen`; `Query Controller Version`, `horizontalScroll`, Share con `try/catch`, protezione LED su `rm700` e intestazione log cronologica in `DiagnosticsScreen`; selettore canale sempre visibile in `UpdateScreen`; guardie busy in `DroneSerialCard` ed ellissi / barra indeterminata in `StatusBadge` e `LoadingIndicator`.
+  - Esteso `configChanges` in `AndroidManifest.xml`, aggiunte regole enum ProGuard in `proguard-rules.pro`, corretto `gradlew.bat` per path con `&` e `JAVA_HOME`, e allineato `--prerelease` in `.github/workflows/build.yml`.
+  - Ripristinato `keepaliveProfile_isRadioOnly` in `RegionParseTest` e aggiunti test su `LanControlTest` e `DumlTransportLoopbackTest` (`52` suite, `403` test verdi).
+
 ## 1.5.91 - 2026-12-29
 
 - **Allineamento completo a Upstream v1.7.5:** Integrati tutti gli aggiornamenti da `upstream/main` (`v1.7.0` → `v1.7.5`) preservando le funzionalità e la UI split di `FreeFCC-Custom` (`Auto FCC` Home Point / 10 s, overlay flottante, LAN API, GPS/LED, 4G mirato).

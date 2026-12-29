@@ -9,6 +9,11 @@
 -keep class com.freefcc.app.UpdateInfo { *; }
 -keep class com.freefcc.app.DumlFrame { *; }
 -keep class com.freefcc.app.AircraftModelIdentity { *; }
+-keep enum com.freefcc.app.GpsState { *; }
+-keep enum com.freefcc.app.LedState { *; }
+-keep enum com.freefcc.app.FccMode { *; }
+-keep enum com.freefcc.app.FccPath { *; }
+-keep enum com.freefcc.app.WlmProbe$LinkMode { *; }
 
 # Strip debug and verbose logs in release builds
 -assumenosideeffects class android.util.Log {

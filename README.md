@@ -97,17 +97,26 @@ Open **Settings → Transmission** and compare the signal graph:
 
 ## Compatibility
 
-| Drone | Controller | FCC (2.4/5.8 GHz) | 4G Modem | Notes |
-|---|---|---|---|---|
-| DJI Mini 5 Pro | RC 2 | Not effective on aircraft firmware `01.00.0900` (frames sent, RF mode unverified) | N/A | LED; aircraft-side change on `01.00.0900` |
-| DJI Mini 4 Pro | RC 2 | Reported working on older firmware; verify in DJI Fly | N/A | LED; newer firmware warning may apply |
-| DJI Air 3 / Air 3S | RC 2 | Reported working on older firmware; verify in DJI Fly | N/A | LED; newer firmware warning may apply |
-| DJI Mavic 3 / Mavic 4 Series | RC Pro / RC Pro 2 | Reported working; warning on `01.00.1000` | Experimental | LED; verify in DJI Fly |
-| DJI Neo 1 / Neo 2 | RC 2 | Reported working; verify in DJI Fly | N/A | LED; firmware warning may apply |
-| DJI Avata 2 / Avata 360 | RC 2 | Reported working; warning on `01.00.0900` for Avata 360 | Experimental | LED; verify in DJI Fly |
-| DJI M30T / Matrice 350 | RC Plus | Reported working upstream; not re-tested by this fork | Experimental | LED; verify in DJI Fly |
+FCC / LED / 4G status below reflects `upstream/main` (`v1.7.5`) reports and fork hardware capabilities. "Not tested" means no report on file, not that it is known to fail.
 
-"Reported working" reflects upstream or user reports on older aircraft firmware, not a guarantee for every firmware version. The fork cannot confirm the RF region without a matching readback, and the aircraft may ignore the switch on the firmware versions listed in the warning above. Check the transmission graph in DJI Fly after every attempt; 4G and LED features remain experimental.
+| Drone | Controller | FCC (2.4/5.8 GHz) | LED | 4G Modem | Notes |
+|---|---|---|---|---|---|
+| DJI Mini 5 Pro | RC 2 | Not effective on aircraft firmware `01.00.0900` (frames sent, RF mode unverified) | Yes | No cellular option reported | Aircraft-side change on `01.00.0900` |
+| DJI Mini 4 Pro | RC 2 | Reported working on older firmware; verify in DJI Fly | Not tested | Cellular Dongle 2 (with mounting kit) | Newer firmware warning may apply |
+| DJI Air 3 | RC 2 | Reported working on older firmware; verify in DJI Fly | Not tested | Cellular Dongle 2 (per DJI specs) | Newer firmware warning may apply |
+| DJI Air 3S | RC 2 | Reported working on older firmware; verify in DJI Fly | Not tested | Cellular Dongle 2 (per DJI specs) | Newer firmware warning may apply |
+| DJI Mavic 4 Pro (`WA341`) | RC 2 / RC Pro 2 | Reported working; warning on `01.00.1000` | Not tested | Cellular Dongle 2 · WA341 experimental session | WA341 on/off switches radio region to CN (`dbg.wlm_link_ctrl`) |
+| DJI Mavic 3 Series | RC / RC Pro | Reported working upstream | Not tested | Not tested | Verify in DJI Fly |
+| DJI Avata 2 | RC 2 | Reported working; verify in DJI Fly | Not tested | Experimental (`0x51:0x1A` hybrid frames) | Hybrid 4G frames remain experimental |
+| DJI Avata 360 | RC 2 | Reported working; warning on `01.00.0900` | Not tested | No cellular option reported | Aircraft-side change on `01.00.0900` |
+| DJI Neo / Neo 2 | RC 2 | Reported working; verify in DJI Fly | Not tested | No cellular option reported | Firmware warning may apply |
+| DJI Flip | RC 2 | Reported working upstream; verify in DJI Fly | Not tested | No cellular option reported | Verify in DJI Fly |
+| DJI Lito X1 | RC 2 | Reported working upstream; verify in DJI Fly | Not tested | No cellular option reported | Verify in DJI Fly |
+| DJI Inspire 3 | RC Plus | Reported working upstream | N/A (RM700) | Cellular Dongle 2 | LED control disabled on `rm700` (RC Plus) |
+| DJI Matrice 4T | RC Plus 2 | Reported working upstream | Not tested | Cellular Dongle 2 (per DJI specs) | Verify in DJI Fly |
+| DJI M30T / Matrice 350 | RC Plus | Reported working upstream; not re-tested by fork | N/A (RM700) | Experimental | LED control disabled on `rm700` (RC Plus) |
+
+"Reported working" reflects upstream or user reports on older aircraft firmware, not a guarantee for every firmware version. The 4G column above distinguishes DJI dongle support from FreeFCC actions: the **WA341 4G Session** controls apply to `WA341` (Mavic 4 Pro) only, while generic `0x51:0x1A` activation and LED controls remain experimental (and LED is unavailable on `rm700` / RC Plus). Requires Android 10+ (`minSdk = 29`; tested upstream on DJI RC 2 `v10.00.0700` and DJI RC Pro 2). Check the transmission graph in DJI Fly after every attempt.
 
 ## Support
 

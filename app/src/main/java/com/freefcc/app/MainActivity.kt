@@ -49,10 +49,12 @@ import com.freefcc.app.ui.theme.FreeFccTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: FccViewModel by viewModels()
+    private var pendingAutoHomePointAfterSettings = false
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) AppForegroundService.start(this)
+        requestBatteryExemptionOnce()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,8 +63,9 @@ class MainActivity : ComponentActivity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             AppForegroundService.start(this)
         }
-        requestNotificationPermissionIfNeeded()
-        requestBatteryExemptionOnce()
+        if (!requestNotificationPermissionIfNeeded()) {
+            requestBatteryExemptionOnce()
+        }
         viewModel.init()
         handleNotificationAction(intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -87,17 +90,27 @@ class MainActivity : ComponentActivity() {
     private fun handleNotificationAction(intent: Intent?) {
         if (intent?.action != AppForegroundService.ACTION_SELECT_HOME_POINT) return
         intent.action = null
+        val prefs = getSharedPreferences("freefcc", MODE_PRIVATE)
+        if (prefs.contains("cellular_aircraft")) {
+            Toast.makeText(
+                this,
+                "4G session active — stop 4G before enabling Auto FCC.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         if (FccKeepaliveService.isDjiFlyTextAccessEnabled(this)) {
             viewModel.setAutoFccMode(AutoFccMode.HOME_POINT_TEXT, true)
             return
         }
 
         // Do not persist Home Point mode before Accessibility is granted.
-        // Once the user grants accessibility and returns or enables the toggle,
-        // it will be properly set and persisted.
+        // Once the user grants accessibility and returns, onStart() enables it.
+        pendingAutoHomePointAfterSettings = true
         try {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         } catch (_: ActivityNotFoundException) {
+            pendingAutoHomePointAfterSettings = false
             Toast.makeText(
                 this,
                 "Accessibility settings are unavailable on this controller",
@@ -106,14 +119,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
+    private fun requestNotificationPermissionIfNeeded(): Boolean {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return true
         }
+        return false
     }
 
     /**
@@ -147,6 +162,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (pendingAutoHomePointAfterSettings) {
+            pendingAutoHomePointAfterSettings = false
+            if (FccKeepaliveService.isDjiFlyTextAccessEnabled(this)) {
+                viewModel.setAutoFccMode(AutoFccMode.HOME_POINT_TEXT, true)
+            }
+        }
         viewModel.refreshAutoFccSelection()
         viewModel.refreshLanBridgeBinding()
     }

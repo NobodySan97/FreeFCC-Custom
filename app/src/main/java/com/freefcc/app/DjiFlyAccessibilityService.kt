@@ -48,6 +48,7 @@ internal object AircraftModelProbe {
         var modelName = ""
         val transport = DumlTransport()
         for (port in ports) {
+            if (HardwareLock.busy.value) break
             var port40007Lease: Port40007Lock.Lease? = null
             var sessionLease: DumlPortSessionLock.Lease? = null
             try {

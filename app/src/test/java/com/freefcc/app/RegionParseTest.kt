@@ -223,4 +223,22 @@ class RegionParseTest {
             frames(profileText("fcc_compact.json"))
         )
     }
+
+    @Test
+    fun keepaliveProfile_isRadioOnly() {
+        val json = profileText("fcc_keepalive.json")
+        assertEquals(130, intField(json, "sender"))
+        assertEquals(32, intField(json, "cmd_type"))
+        assertEquals(1, intField(json, "rounds"))
+        assertTrue(frameHeaders(json).none { it.first == 3 })
+        assertEquals(
+            listOf(
+                Triple(16, 88, 18) to "030100",
+                Triple(6, 114, 6) to "00000000000100",
+                Triple(6, 114, 6) to "000000000001FF",
+                Triple(16, 88, 18) to "030100"
+            ),
+            frames(json)
+        )
+    }
 }

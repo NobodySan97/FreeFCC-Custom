@@ -326,8 +326,8 @@ private fun FourGLinkModeCard(
     var monitoring by remember { mutableStateOf(false) }
     var setupExpanded by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(monitoring, lifecycle) {
-        if (monitoring) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    LaunchedEffect(monitoring, state.isConnected, lifecycle) {
+        if (monitoring && state.isConnected) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 onCheck4gLinkMonitor()
                 delay(10_000)
@@ -403,11 +403,15 @@ private fun FourGLinkModeCard(
         ) {
             Text(
                 text = "Monitor while open (every 10s)",
-                color = TextPrimary,
+                color = if (state.isConnected) TextPrimary else TextMuted,
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f)
             )
-            Switch(checked = monitoring, onCheckedChange = { monitoring = it })
+            Switch(
+                checked = monitoring && state.isConnected,
+                enabled = state.isConnected,
+                onCheckedChange = { monitoring = it }
+            )
         }
 
         TextButton(onClick = { setupExpanded = !setupExpanded }) {
@@ -442,7 +446,7 @@ private fun FourGExperimentalWa341Card(
     val activeSerial = state.manualSerial.ifEmpty { state.aircraftSerial }.trim().uppercase()
     var confirm by remember(activeSerial) { mutableStateOf<Boolean?>(null) }
     val valid = CellularSession.validSerial(activeSerial)
-    val conflict = state.selectedAutoMode != null || state.isKeepaliveRunning
+    val conflict = (!state.cellularSession && state.selectedAutoMode != null) || state.isKeepaliveRunning
     val enabled = state.isConnected && valid && !conflict && !state.isHardwareBusy && !state.is4gBusy
 
     GlowCard(
@@ -596,7 +600,8 @@ private fun FourGActivationCard(
                 filled = true,
                 size = GlowButtonSize.LARGE,
                 icon = Icons.Default.Bolt,
-                enabled = !state.isHardwareBusy && !state.is4gBusy,
+                enabled = state.isConnected && !state.isHardwareBusy && !state.is4gBusy &&
+                    !state.cellularSession && state.selectedAutoMode == null && !state.isKeepaliveRunning,
                 onClick = onSend4gActivationFrames,
                 modifier = Modifier.fillMaxWidth()
             )

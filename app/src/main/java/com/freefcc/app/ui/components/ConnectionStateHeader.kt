@@ -48,7 +48,8 @@ fun ConnectionStateHeader(
     modifier: Modifier = Modifier,
     statusMessage: String? = null,
     isHardwareBusy: Boolean = false,
-    onConnectClick: (() -> Unit)? = null
+    onConnectClick: (() -> Unit)? = null,
+    wirelessOnly: Boolean = false
 ) {
     val borderColor = if (isConnected) StatusGreen.copy(alpha = 0.4f) else StatusRed.copy(alpha = 0.35f)
     val statusColor = if (isConnected) StatusGreen else StatusRed
@@ -74,6 +75,7 @@ fun ConnectionStateHeader(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
+                modifier = Modifier.weight(1f),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PulsingStatusDot(
@@ -100,16 +102,24 @@ fun ConnectionStateHeader(
                 }
             }
 
-            if (onConnectClick != null) {
-                GlowButton(
-                    text = if (isConnected) "RECONNECT" else "CONNECT",
-                    color = BrandCyan,
-                    onClick = onConnectClick,
-                    filled = false,
-                    isLoading = isHardwareBusy,
-                    size = GlowButtonSize.COMPACT,
-                    modifier = Modifier.width(110.dp)
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (isConnected && wirelessOnly) {
+                    StatusBadge(text = "WIRELESS", color = BrandCyan)
+                }
+                if (onConnectClick != null) {
+                    GlowButton(
+                        text = if (isConnected) "RECONNECT" else "CONNECT",
+                        color = BrandCyan,
+                        onClick = onConnectClick,
+                        filled = false,
+                        isLoading = isHardwareBusy,
+                        size = GlowButtonSize.COMPACT,
+                        modifier = Modifier.width(110.dp)
+                    )
+                }
             }
         }
 
@@ -171,7 +181,8 @@ fun ConnectionStateHeader(
         modifier = modifier,
         statusMessage = state.message.takeIf { it.isNotEmpty() },
         isHardwareBusy = state.isHardwareBusy,
-        onConnectClick = onConnectClick
+        onConnectClick = onConnectClick,
+        wirelessOnly = state.wirelessOnly
     )
 }
 
