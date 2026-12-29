@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.91-beta - 2026-12-29
+## 1.5.91 - 2026-12-29
 
 - **Allineamento completo a Upstream v1.7.5:** Integrati tutti gli aggiornamenti da `upstream/main` (`v1.7.0` → `v1.7.5`) preservando le funzionalità e la UI split di `FreeFCC-Custom` (`Auto FCC` Home Point / 10 s, overlay flottante, LAN API, GPS/LED, 4G mirato).
 - **Routing Nuovo Firmware & Modalità FCC (`FccRouting`, `fcc_compact.json`):** Discovery delle tabelle rotte `0xB8` su WLM e TCP, apprendimento passivo continuo delle rotte dalle telemetrie (`routeLearner`), applicazione per-round con batch instradato una volta per tentativo, contatore sequenza condiviso (`0x1000`), fallback TCP per relay stream su `/duss/mb/0x205` (`isRouterReachable`), selettore `Auto` / `New FW` / `Compact` in `FccScreen` e preparazione servizi controller (`ControllerServices`: `switch_abc` / `blackbox_service`).
