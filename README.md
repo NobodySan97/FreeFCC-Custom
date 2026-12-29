@@ -11,7 +11,7 @@
 
 </div>
 
-FreeFCC Custom is a fork combining the work of [doesthings/FreeFCC](https://github.com/doesthings/FreeFCC) and [danusha2345/SkylabFCCfree](https://github.com/danusha2345/SkylabFCCfree). It provides FCC/CE region switching, Auto FCC keepalives, diagnostics, experimental 4G activation, GPS/LED controls, and an overlay for DJI RC, RC 2, RC Pro, and RC Plus controllers.
+FreeFCC Custom is a fork combining the work of [doesthings/FreeFCC](https://github.com/doesthings/FreeFCC) and [danusha2345/SkylabFCCfree](https://github.com/danusha2345/SkylabFCCfree). It provides FCC/CE region switching, Auto FCC keepalives, diagnostics, experimental 4G activation, GPS/LED controls, and an overlay for DJI RC 2, RC Pro, RC Pro 2, and RC Plus controllers.
 
 > **Disclaimer**
 >
@@ -51,16 +51,30 @@ FreeFCC Custom is a fork combining the work of [doesthings/FreeFCC](https://gith
 
 Beta builds are published as GitHub pre-releases and can be selected from the in-app **Beta** update channel.
 
-## Installation (DJI RC / RC 2)
+## Installation
 
-No PC is required; install directly on the controller using a microSD card.
+> **Switching from upstream FreeFCC, another fork, or a pre-v1.5.4 build?** Uninstall the previous app first. Android refuses an in-place update when the signing key differs.
 
-1. Insert the microSD card into the controller and format it as portable storage (**Settings → Storage**).
-2. Download the latest APK and the helper apps pack. Extract the pack and copy the APK into the helper folder on the microSD card.
-3. On the controller, install `01_PackageInstaller` and `02_FileManager` from the extracted files.
-4. Reboot the controller.
-5. Open `03_ATVLauncher`, browse to **Files**, and install the FreeFCC Custom APK.
-6. Launch **FreeFCC Custom** once and grant the requested accessibility and background permissions.
+### DJI RC 2 (microSD Card — No PC Required for Sideload)
+
+On the DJI RC 2, the APK **cannot** be installed from internal storage and the microSD card must be formatted in the controller first so Android allows browsing it.
+
+1. Insert the microSD card into the RC 2 and format it in **Settings → Storage**.
+2. On a PC/phone, download the latest `FreeFCC-Custom-*.apk` and the Helper Apps pack (`freefcc-helpers.zip`). Extract the zip, copy the FreeFCC Custom APK into the extracted folder, and move that folder onto the microSD card.
+3. Put the microSD card back into the RC 2, swipe down from the top of the screen, tap the SD card notification, select **EXPLORE**, and open your folder.
+4. Install `01_PackageInstaller` and `02_FileManager` (**Continue → Install → Done**; do not open them yet).
+5. **Reboot the controller** so Android registers `01_PackageInstaller`.
+6. Open the SD card folder again (**top notification → EXPLORE**) and install `03_ATVLauncher` (tap **Done**; do not open it yet).
+7. Install `04_Edge Gestures` and tap **OPEN**. Grant its **Accessibility** permission, disable the left gesture, keep only the right edge gesture (**Swipe to the left**), choose **Application**, and select **ATV Launcher**.
+8. Swipe right-to-left from the screen edge to launch **ATV Launcher**, open **Files**, browse to the folder on your microSD card, and install the **FreeFCC Custom** APK.
+9. Launch **FreeFCC Custom** once and grant the requested **Accessibility**, **Overlay**, **Notification**, and **Battery Optimization** exemptions so Auto FCC and the LAN bridge stay alive.
+
+### DJI RC Pro / RC Pro 2 / RC Plus (and Note on DJI RC RM330)
+
+- **DJI RC Pro / RC Pro 2 / RC Plus:** Controllers without the RC 2 microSD flow can install the APK directly via a built-in installer/file manager where firmware allows, or from a PC over USB Debugging (`adb install FreeFCC-Custom-vX.Y.Z.apk`).
+- **DJI RC (1st-gen `RM330`):** Not officially supported by FreeFCC or this microSD helper workflow.
+
+> **Troubleshooting install errors:** Errors such as *"This user is not allowed to install apps"* or *"Settings will not open to grant Install unknown apps"* come from controller firmware/device policy rather than the APK itself. Make sure you install via a controller-formatted microSD card with `01_PackageInstaller` + reboot, or use USB/ADB where supported; some controller firmware builds block third-party installers entirely.
 
 ## Usage
 
