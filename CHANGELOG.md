@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.1 - 2026-12-29
+
+- **Riordino UI Schermate Secondarie & Componenti:**
+  - `ModemScreen`: portato in evidenza `4G Link Mode` e `WA341 4G Session` / `4G Activation`, nascosto il box messaggio 4G quando vuoto, rese richiudibili `DroneSerialCard` (quando seriale valido) e `4G Socket Probe` (`/duss/mb/0x205`).
+  - `DiagnosticsScreen`: portati in alto `FCC Diagnostic` e `Process Logs`, compattata la card LED su `RM700` e affiancati i pulsanti `Identity` / `RC Version` in `System Technical Details`.
+  - `UpdateScreen`: gestito lo stato pre-check (`info == null && !updateChecked`) con pulsante `CHECK FOR UPDATES`, selettore canale e card Ko-fi sempre visibili.
+  - `SideNavigationRail` & `GlowCard`: aggiunto supporto `verticalScroll` nella barra laterale e clipping corretto del ripple su `GlowCard` tramite `shape` condivisa in `glassmorphism`.
+- **Toolchain Gradle / AGP & Stabilità Test (`build.gradle.kts`, `gradle-wrapper`, `BatchRoutingTest`):**
+  - Aggiornato Gradle Wrapper a `9.9.4` (checksum ufficiale verificato per CI `validate-wrappers`), **Android Gradle Plugin** a `9.5.3` con supporto Kotlin built-in (`JvmTarget.JVM_21`), e Compose Compiler plugin a `2.2.10`.
+  - Corretto il quoting di `APP_HOME` / `JAVA_HOME` in `gradlew.bat` per i percorsi Windows contenenti `&`.
+  - Reso deterministico `BatchRoutingTest.routedBatchIsFixedAtBuildTimeEvenIfRoutesChangeBetweenRounds` attendendo la ricezione del primo frame invece del `Thread.sleep(20)` fisso.
+
 ## 1.6.0 - 2026-12-29
 
 - **Riorganizzazione Architetturale & UI Home (`FccScreen`, `FccViewModel`, `DumlTransport`):**

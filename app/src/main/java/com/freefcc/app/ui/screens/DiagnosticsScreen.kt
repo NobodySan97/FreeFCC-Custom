@@ -145,143 +145,7 @@ fun DiagnosticsScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 2. Technical Metadata Card
-        GlowCard(borderColor = DarkBorder) {
-            Text("System Technical Details", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-
-            InfoRow("App Version", FccViewModel.APP_VERSION)
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
-            InfoRow("Remote Controller Code", state.controllerModel.ifEmpty { "Not detected" })
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
-            InfoRow("Drone Model", state.aircraftModelName.ifEmpty { state.aircraftModelCode.ifEmpty { "Not detected" } })
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
-            InfoRow("Drone Code", state.aircraftModelCode.ifEmpty { "Not detected" })
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
-            InfoRow("Drone S/N", state.aircraftSerial.ifEmpty { "Not detected" })
-
-            if (state.lanLogUrl.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
-                InfoRow("LAN Bridge Endpoint", state.lanLogUrl, valueColor = BrandCyan)
-            }
-
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onRefreshAircraftIdentity,
-                enabled = !state.isHardwareBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
-                border = BorderStroke(1.dp, BrandCyan.copy(0.5f)),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Refresh Drone Identity", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-
-            Spacer(Modifier.height(6.dp))
-            OutlinedButton(
-                onClick = onQueryDeviceInfo,
-                enabled = state.isConnected && !state.isHardwareBusy && !state.isQueryingInfo,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
-                border = BorderStroke(1.dp, BrandCyan.copy(0.5f)),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Icon(Icons.Outlined.Info, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (state.isQueryingInfo) "Querying Controller Version..." else "Query Controller Version",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (state.deviceInfo.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    color = Color(0xFF0F141C),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        state.deviceInfo,
-                        color = TextSecondary,
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 3. LAN Control Bridge Card
-        GlowCard(borderColor = BrandCyan.copy(0.35f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Wifi, null, tint = BrandCyan, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("LAN Control Bridge", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Live status and commands via private Wi-Fi", color = TextSecondary, fontSize = 11.sp)
-                }
-                if (state.isLanLogStarting) {
-                    CircularProgressIndicator(color = BrandCyan, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-                } else {
-                    Switch(
-                        checked = state.lanLogUrl.isNotEmpty(),
-                        onCheckedChange = onSetLanLoggingEnabled
-                    )
-                }
-            }
-
-            if (state.lanLogMessage.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    state.lanLogMessage,
-                    color = if (state.lanLogMessage.contains("failed", ignoreCase = true)) StatusRed else TextSecondary,
-                    fontSize = 11.sp
-                )
-            }
-
-            if (state.lanLogUrl.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Surface(
-                        color = Color(0xFF0F141C),
-                        shape = RoundedCornerShape(6.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            state.lanLogUrl,
-                            color = BrandCyan,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(state.lanLogUrl)) },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Default.ContentCopy, "Copy URL", tint = BrandCyan, modifier = Modifier.size(16.dp))
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 4. FCC Diagnostic Panel
+        // 2. FCC Diagnostic Panel (primary field troubleshooting action)
         GlowCard(borderColor = BrandOrange.copy(alpha = 0.35f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -422,7 +286,101 @@ fun DiagnosticsScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 5. GPS Diagnostic Panel
+        // 3. Process Logs Viewer & Clear Log Actions Card
+        GlowCard(borderColor = DarkBorder) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Process Logs", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    StatusBadge(
+                        text = if (isLogsCleared) "0 entries" else "${state.logMessages.size} entries",
+                        color = TextMuted
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // Copy Logs Button
+                    IconButton(
+                        onClick = {
+                            val header = "FreeFCC ${FccViewModel.APP_VERSION} · ${state.controllerModel.ifEmpty { "unknown" }} · Android ${Build.VERSION.RELEASE}\n"
+                            val logText = header + state.logMessages.asReversed().joinToString("\n")
+                            clipboardManager.setText(AnnotatedString(logText))
+                        },
+                        enabled = state.logMessages.isNotEmpty() && !isLogsCleared,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, "Copy Logs", tint = BrandCyan, modifier = Modifier.size(18.dp))
+                    }
+
+                    // Clear Logs Button
+                    IconButton(
+                        onClick = { isLogsCleared = !isLogsCleared },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.DeleteSweep,
+                            "Clear Logs",
+                            tint = if (isLogsCleared) StatusGreen else BrandOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val displayedLogs = if (isLogsCleared) emptyList() else state.logMessages
+
+            if (displayedLogs.isEmpty()) {
+                Text(
+                    if (isLogsCleared) "Logs cleared in UI view. Tap trash to restore." else "No log messages available.",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                Surface(
+                    color = Color(0xFF0C0E11),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth().height(240.dp)
+                ) {
+                    LazyColumn(modifier = Modifier.padding(8.dp).fillMaxSize()) {
+                        itemsIndexed(
+                            items = displayedLogs
+                        ) { index, entry ->
+                            val color = when {
+                                entry.contains("enabled", true) || entry.contains("connected", true) ||
+                                entry.contains("restored", true) || entry.contains("received", true) -> StatusGreen
+                                entry.contains("fail", true) || entry.contains("error", true) -> StatusRed
+                                entry.contains("Enabling", true) || entry.contains("Disabling", true) ||
+                                entry.contains("Probing", true) || entry.contains("Querying", true) ||
+                                entry.contains("Loaded", true) -> Amber
+                                else -> BrandCyan.copy(0.7f)
+                            }
+                            if (index > 0) {
+                                HorizontalDivider(color = DarkBorder.copy(0.2f), thickness = 0.5.dp)
+                            }
+                            Text(
+                                entry,
+                                color = color,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.padding(vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 4. GPS Diagnostic Panel
         GlowCard(borderColor = DarkBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -506,7 +464,7 @@ fun DiagnosticsScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 5. LED Diagnostic Panel
+        // 5. LED Diagnostic Panel (compact banner on RM700)
         GlowCard(borderColor = DarkBorder) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -518,25 +476,29 @@ fun DiagnosticsScreenContent(
                     Spacer(Modifier.width(8.dp))
                     Text("Drone LED Diagnostics", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                val ledBadgeText = when (state.ledState) {
-                    LedState.ON -> "LED ON"
-                    LedState.OFF -> "LED OFF"
-                    LedState.PARTIAL -> "PARTIAL"
-                    LedState.UNKNOWN -> "UNVERIFIED"
+                if (state.controllerModel.equals("rm700", ignoreCase = true)) {
+                    StatusBadge(text = "UNAVAILABLE", color = TextMuted)
+                } else {
+                    val ledBadgeText = when (state.ledState) {
+                        LedState.ON -> "LED ON"
+                        LedState.OFF -> "LED OFF"
+                        LedState.PARTIAL -> "PARTIAL"
+                        LedState.UNKNOWN -> "UNVERIFIED"
+                    }
+                    val ledBadgeColor = when (state.ledState) {
+                        LedState.ON -> StatusGreen
+                        LedState.OFF -> StatusRed
+                        LedState.PARTIAL -> Amber
+                        LedState.UNKNOWN -> TextMuted
+                    }
+                    StatusBadge(text = ledBadgeText, color = ledBadgeColor)
                 }
-                val ledBadgeColor = when (state.ledState) {
-                    LedState.ON -> StatusGreen
-                    LedState.OFF -> StatusRed
-                    LedState.PARTIAL -> Amber
-                    LedState.UNKNOWN -> TextMuted
-                }
-                StatusBadge(text = ledBadgeText, color = ledBadgeColor)
             }
 
             Spacer(Modifier.height(6.dp))
             if (state.controllerModel.equals("rm700", ignoreCase = true)) {
                 Text(
-                    "LED control is not available on this controller.",
+                    "LED control is not available on RM700 controllers.",
                     color = TextMuted,
                     fontSize = 11.5.sp
                 )
@@ -598,94 +560,140 @@ fun DiagnosticsScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 6. Process Logs Viewer & Clear Log Actions Card
-        GlowCard(borderColor = DarkBorder) {
+        // 6. LAN Control Bridge Card
+        GlowCard(borderColor = BrandCyan.copy(0.35f)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Process Logs", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(8.dp))
-                    StatusBadge(
-                        text = if (isLogsCleared) "0 entries" else "${state.logMessages.size} entries",
-                        color = TextMuted
-                    )
+                Icon(Icons.Default.Wifi, null, tint = BrandCyan, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("LAN Control Bridge", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Live status and commands via private Wi-Fi", color = TextSecondary, fontSize = 11.sp)
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // Copy Logs Button
-                    IconButton(
-                        onClick = {
-                            val header = "FreeFCC ${FccViewModel.APP_VERSION} · ${state.controllerModel.ifEmpty { "unknown" }} · Android ${Build.VERSION.RELEASE}\n"
-                            val logText = header + state.logMessages.asReversed().joinToString("\n")
-                            clipboardManager.setText(AnnotatedString(logText))
-                        },
-                        enabled = state.logMessages.isNotEmpty() && !isLogsCleared,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Default.ContentCopy, "Copy Logs", tint = BrandCyan, modifier = Modifier.size(18.dp))
-                    }
-
-                    // Clear Logs Button
-                    IconButton(
-                        onClick = { isLogsCleared = !isLogsCleared },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.DeleteSweep,
-                            "Clear Logs",
-                            tint = if (isLogsCleared) StatusGreen else BrandOrange,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                if (state.isLanLogStarting) {
+                    CircularProgressIndicator(color = BrandCyan, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                } else {
+                    Switch(
+                        checked = state.lanLogUrl.isNotEmpty(),
+                        onCheckedChange = onSetLanLoggingEnabled
+                    )
                 }
             }
 
+            if (state.lanLogMessage.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    state.lanLogMessage,
+                    color = if (state.lanLogMessage.contains("failed", ignoreCase = true)) StatusRed else TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+
+            if (state.lanLogUrl.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Surface(
+                        color = Color(0xFF0F141C),
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            state.lanLogUrl,
+                            color = BrandCyan,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = { clipboardManager.setText(AnnotatedString(state.lanLogUrl)) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, "Copy URL", tint = BrandCyan, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 7. System Technical Details & Controller Version Query
+        GlowCard(borderColor = DarkBorder) {
+            Text("System Technical Details", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 
-            val displayedLogs = if (isLogsCleared) emptyList() else state.logMessages
+            InfoRow("App Version", FccViewModel.APP_VERSION)
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
+            InfoRow("Remote Controller Code", state.controllerModel.ifEmpty { "Not detected" })
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
+            InfoRow("Drone Model", state.aircraftModelName.ifEmpty { state.aircraftModelCode.ifEmpty { "Not detected" } })
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
+            InfoRow("Drone Code", state.aircraftModelCode.ifEmpty { "Not detected" })
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
+            InfoRow("Drone S/N", state.aircraftSerial.ifEmpty { "Not detected" })
 
-            if (displayedLogs.isEmpty()) {
-                Text(
-                    if (isLogsCleared) "Logs cleared in UI view. Tap trash to restore." else "No log messages available.",
-                    color = TextMuted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
-            } else {
-                Surface(
-                    color = Color(0xFF0C0E11),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(280.dp)
+            if (state.lanLogUrl.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp), color = DarkBorder.copy(0.4f))
+                InfoRow("LAN Bridge Endpoint", state.lanLogUrl, valueColor = BrandCyan)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onRefreshAircraftIdentity,
+                    enabled = !state.isHardwareBusy,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
+                    border = BorderStroke(1.dp, BrandCyan.copy(0.5f)),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
-                    LazyColumn(modifier = Modifier.padding(8.dp).fillMaxSize()) {
-                        itemsIndexed(
-                            items = displayedLogs
-                        ) { index, entry ->
-                            val color = when {
-                                entry.contains("enabled", true) || entry.contains("connected", true) ||
-                                entry.contains("restored", true) || entry.contains("received", true) -> StatusGreen
-                                entry.contains("fail", true) || entry.contains("error", true) -> StatusRed
-                                entry.contains("Enabling", true) || entry.contains("Disabling", true) ||
-                                entry.contains("Probing", true) || entry.contains("Querying", true) ||
-                                entry.contains("Loaded", true) -> Amber
-                                else -> BrandCyan.copy(0.7f)
-                            }
-                            if (index > 0) {
-                                HorizontalDivider(color = DarkBorder.copy(0.2f), thickness = 0.5.dp)
-                            }
-                            Text(
-                                entry,
-                                color = color,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 14.sp,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
+                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Identity", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = onQueryDeviceInfo,
+                    enabled = state.isConnected && !state.isHardwareBusy && !state.isQueryingInfo,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BrandCyan),
+                    border = BorderStroke(1.dp, BrandCyan.copy(0.5f)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Outlined.Info, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (state.isQueryingInfo) "Querying..." else "RC Version",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (state.deviceInfo.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = Color(0xFF0F141C),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        state.deviceInfo,
+                        color = TextSecondary,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
             }
         }

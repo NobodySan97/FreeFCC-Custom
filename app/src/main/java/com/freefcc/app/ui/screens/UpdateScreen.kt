@@ -133,39 +133,57 @@ fun UpdateScreenContent(
         }
 
         val info = state.updateInfo
-        if (info == null && state.updateChecked) {
-            GlowCard(borderColor = StatusRed.copy(0.35f)) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Outlined.CloudOff, null, tint = TextMuted, modifier = Modifier.size(40.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Text("Unable to check for updates", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        state.updateError.ifEmpty { "Make sure you are connected to Wi-Fi and try again." },
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(12.dp))
+        if (info == null) {
+            if (state.updateChecked) {
+                GlowCard(borderColor = StatusRed.copy(0.35f)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Outlined.CloudOff, null, tint = TextMuted, modifier = Modifier.size(40.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Text("Unable to check for updates", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            state.updateError.ifEmpty { "Make sure you are connected to Wi-Fi and try again." },
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        UpdateChannelSelector(
+                            updateChannel = state.updateChannel,
+                            onSetUpdateChannel = onSetUpdateChannel
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        GlowButton(
+                            text = "RETRY NOW",
+                            color = BrandCyan,
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                GlowCard(borderColor = DarkBorder) {
+                    Text("Current Version: v${FccViewModel.APP_VERSION}", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
                     UpdateChannelSelector(
                         updateChannel = state.updateChannel,
                         onSetUpdateChannel = onSetUpdateChannel
                     )
                     Spacer(Modifier.height(12.dp))
                     GlowButton(
-                        text = "RETRY NOW",
+                        text = "CHECK FOR UPDATES",
                         color = BrandCyan,
                         onClick = onCheckForUpdates,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            SupportKofiCard()
             return
         }
-
-        if (info == null) return
 
         // 3. Status Overview Card
         GlowCard(borderColor = if (state.updateAvailable) StatusGreen.copy(0.5f) else DarkBorder) {
@@ -316,47 +334,50 @@ fun UpdateScreenContent(
             )
 
             Spacer(Modifier.height(16.dp))
+            SupportKofiCard()
+        }
+    }
+}
 
-            // Support on Ko-fi
-            val uriHandler = LocalUriHandler.current
-            GlowCard(
-                borderColor = Color(0xFFFF5E5B).copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            text = "Support Development",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "Buy a coffee to support FreeFCC Custom",
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    GlowButton(
-                        text = "☕ KO-FI",
-                        color = Color(0xFFFF5E5B),
-                        filled = true,
-                        size = GlowButtonSize.COMPACT,
-                        onClick = {
-                            try {
-                                uriHandler.openUri("https://ko-fi.com/nobodysan")
-                            } catch (_: Exception) {}
-                        },
-                        modifier = Modifier.width(100.dp)
-                    )
-                }
+@Composable
+private fun SupportKofiCard() {
+    val uriHandler = LocalUriHandler.current
+    GlowCard(
+        borderColor = Color(0xFFFF5E5B).copy(alpha = 0.5f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "Support Development",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Buy a coffee to support FreeFCC Custom",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
             }
+            GlowButton(
+                text = "☕ KO-FI",
+                color = Color(0xFFFF5E5B),
+                filled = true,
+                size = GlowButtonSize.COMPACT,
+                onClick = {
+                    try {
+                        uriHandler.openUri("https://ko-fi.com/nobodysan")
+                    } catch (_: Exception) {}
+                },
+                modifier = Modifier.width(100.dp)
+            )
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.freefcc.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -169,24 +170,7 @@ fun ModemScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 3. Drone Serial & Identity Override Card
-        DroneSerialCard(
-            state = state,
-            onProbeSerial = onProbeSerial,
-            onSetManualSerial = onSetManualSerial
-        )
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 4. 4G DUSS Endpoint Probe Card
-        FourGEndpointProbeCard(
-            state = state,
-            onProbe4gEndpoint = onProbe4gEndpoint
-        )
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 5. Read-only 4G link-mode check (WlmProbe)
+        // 3. Read-only 4G link-mode check (WlmProbe) — primary daily check
         FourGLinkModeCard(
             state = state,
             onCheck4gLink = onCheck4gLink,
@@ -196,15 +180,7 @@ fun ModemScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 6. 4G Activation & Progress Control Card
-        FourGActivationCard(
-            state = state,
-            onSend4gActivationFrames = onSend4gActivationFrames
-        )
-
-        Spacer(Modifier.height(SectionSpacing))
-
-        // 7. Experimental WA341 4G Session (On / Off + CE Restore)
+        // 4. Experimental WA341 4G Session (On / Off + CE Restore)
         FourGExperimentalWa341Card(
             state = state,
             onChange4g = onChange4g
@@ -212,10 +188,84 @@ fun ModemScreenContent(
 
         Spacer(Modifier.height(SectionSpacing))
 
-        // 8. Full Untruncated 4G Message Card
-        FourGMessageDisplayCard(
-            fourGMessage = state.fourGMessage
+        // 5. 4G Activation (0x51:0x1A Hybrid Mode)
+        FourGActivationCard(
+            state = state,
+            onSend4gActivationFrames = onSend4gActivationFrames
         )
+
+        if (state.fourGMessage.isNotEmpty() || state.is4gBusy) {
+            Spacer(Modifier.height(SectionSpacing))
+            FourGMessageDisplayCard(
+                fourGMessage = state.fourGMessage
+            )
+        }
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 6. Collapsible Aircraft Serial Card (auto-expands if invalid/manual/probing)
+        val activeSerial = state.manualSerial.ifEmpty { state.aircraftSerial }.trim()
+        var serialExpanded by remember { mutableStateOf(false) }
+        val showFullSerial = serialExpanded ||
+            state.manualSerial.isNotEmpty() ||
+            state.isProbingSerial ||
+            !CellularSession.validSerial(activeSerial)
+        if (!showFullSerial) {
+            GlowCard(
+                borderColor = DarkBorder,
+                onClick = { serialExpanded = true }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Aircraft S/N: $activeSerial",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusBadge(text = "SERIAL ▾", color = BrandCyan)
+                }
+            }
+        } else {
+            DroneSerialCard(
+                state = state,
+                onProbeSerial = onProbeSerial,
+                onSetManualSerial = onSetManualSerial
+            )
+        }
+
+        Spacer(Modifier.height(SectionSpacing))
+
+        // 7. Collapsible Advanced 4G Socket Endpoint Probe
+        var probeExpanded by remember { mutableStateOf(false) }
+        if (!probeExpanded) {
+            GlowCard(
+                borderColor = DarkBorder,
+                onClick = { probeExpanded = true }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Advanced: 4G Socket Probe (/duss/mb/0x205)",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusBadge(text = "PROBE ▾", color = BrandCyan)
+                }
+            }
+        } else {
+            FourGEndpointProbeCard(
+                state = state,
+                onProbe4gEndpoint = onProbe4gEndpoint
+            )
+        }
     }
 }
 

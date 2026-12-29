@@ -147,7 +147,11 @@ class BatchRoutingTest {
             // Learn the route after the first frame was written but before the
             // second round: the batch was already built without a route, so the
             // destination must stay un-routed in both rounds.
-            Thread.sleep(20)
+            val deadline = System.currentTimeMillis() + 1000
+            while (received.isEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(5)
+            }
+            assertTrue("first frame should arrive before learning route", received.isNotEmpty())
             DumlTransport.learnedRoutes.learn(9, 4)
             transportThread.join(3000)
             assertEquals(2, received.size)

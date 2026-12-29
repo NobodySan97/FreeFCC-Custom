@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -17,9 +18,9 @@ fun Modifier.glassmorphism(
     cornerRadius: Dp = 24.dp,
     borderColor: Color = Color.White.copy(alpha = 0.12f),
     backgroundColor: Color = Color.White.copy(alpha = 0.06f),
-    borderWidth: Dp = 1.dp
+    borderWidth: Dp = 1.dp,
+    shape: Shape = RoundedCornerShape(cornerRadius)
 ): Modifier {
-    val shape = RoundedCornerShape(cornerRadius)
     return this
         .clip(shape)
         .background(backgroundColor)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.freefcc.app.ui.theme.CardBg
@@ -30,20 +31,21 @@ fun GlowCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val baseModifier = modifier.fillMaxWidth().glassmorphism(
+        borderColor = borderColor,
+        backgroundColor = backgroundColor,
+        shape = shape
+    )
     val cardModifier = if (onClick != null) {
-        modifier.fillMaxWidth().clickable(onClick = onClick)
+        baseModifier.clip(shape).clickable(onClick = onClick)
     } else {
-        modifier.fillMaxWidth()
+        baseModifier
     }
 
     Surface(
         color = Color.Transparent,
         shape = shape,
-        modifier = cardModifier.glassmorphism(
-            cornerRadius = 24.dp,
-            borderColor = borderColor,
-            backgroundColor = backgroundColor
-        )
+        modifier = cardModifier
     ) {
         Column(
             modifier = Modifier
