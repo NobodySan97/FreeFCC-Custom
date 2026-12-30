@@ -173,13 +173,7 @@ jobs:
 
           VERSION="${GITHUB_REF_NAME#v}"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
-          SECTION="$(python3 -c '
-import re, sys
-ver = sys.argv[1]
-text = open("CHANGELOG.md", encoding="utf-8").read()
-m = re.search(r"(?m)^##\s+" + re.escape(ver) + r"\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text, re.S)
-print(m.group(1).strip() if m else "")
-' "$VERSION")"
+          SECTION="$(python3 -c 'import re, sys; t = open("CHANGELOG.md", encoding="utf-8").read(); m = re.search(r"(?m)^##\s+" + re.escape(sys.argv[1]) + r"\b[^\n]*\n(.*?)(?=^##\s+|\Z)", t, re.S); print(m.group(1).strip() if m else "")' "$VERSION")"
 
           if [ -n "$SECTION" ]; then
             {
