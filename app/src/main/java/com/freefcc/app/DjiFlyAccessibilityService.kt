@@ -190,8 +190,12 @@ class DjiFlyAccessibilityService : AccessibilityService() {
         if (sourcePackage != DJI_FLY_PACKAGE && sourcePackage != VITYA_PACKAGE) return
         val action = AutoFccPackagePolicy.action(lastFlyPackage, sourcePackage)
         lastFlyPackage = sourcePackage
-        when (action) {
-            AutoFccPackageAction.PAUSE_FOR_VITYA -> {
+        when {
+            action == AutoFccPackageAction.PAUSE_FOR_VITYA ||
+                AutoFccPackagePolicy.shouldPauseRunningStandalone(
+                    sourcePackage,
+                    FccKeepaliveService.isRunningFlagSet(this)
+                ) -> {
                 if (FccKeepaliveService.isRunningFlagSet(this)) {
                     FccKeepaliveService.stop(this, clearSelection = false)
                 }
@@ -199,13 +203,12 @@ class DjiFlyAccessibilityService : AccessibilityService() {
                     "AUTO FCC OWNER: paused standalone controller for Vitya (dji.go.v6)"
                 )
             }
-            AutoFccPackageAction.RESUME_FOR_STOCK_FLY -> {
+            action == AutoFccPackageAction.RESUME_FOR_STOCK_FLY -> {
                 val started = FccKeepaliveService.startSelectedMode(this)
                 FccViewModel.logServiceEvent(
                     "AUTO FCC OWNER: stock DJI Fly active; standalone controller armed=$started"
                 )
             }
-            AutoFccPackageAction.NONE -> Unit
         }
     }
 

@@ -55,4 +55,29 @@ class AutoFccPackagePolicyTest {
             AutoFccPackagePolicy.action(AutoFccPackagePolicy.VITYA_PACKAGE, "launcher")
         )
     }
+
+    @Test
+    fun directReentryIntoVityaStillPausesRunningStandalone() {
+        assertEquals(
+            true,
+            AutoFccPackagePolicy.shouldPauseRunningStandalone(
+                AutoFccPackagePolicy.VITYA_PACKAGE,
+                isStandaloneRunning = true
+            )
+        )
+        assertEquals(
+            false,
+            AutoFccPackagePolicy.shouldPauseRunningStandalone(
+                AutoFccPackagePolicy.VITYA_PACKAGE,
+                isStandaloneRunning = false
+            )
+        )
+        assertEquals(
+            false,
+            AutoFccPackagePolicy.shouldPauseRunningStandalone(
+                AutoFccPackagePolicy.STOCK_FLY_PACKAGE,
+                isStandaloneRunning = true
+            )
+        )
+    }
 }

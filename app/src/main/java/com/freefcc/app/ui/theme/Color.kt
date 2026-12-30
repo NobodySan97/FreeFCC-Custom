@@ -55,13 +55,15 @@ val CardBackgroundGradient = Brush.verticalGradient(
     colors = listOf(Color(0x1AFFFFFF), Color(0x0AFFFFFF))
 )
 
-fun cardBorderGradient(borderColor: Color = DarkBorder) = Brush.horizontalGradient(
+private val DefaultCardBorderBrush = Brush.horizontalGradient(
     listOf(
         Color(0x33FFFFFF),
         Color(0x1AFFFFFF),
         Color(0x26FFFFFF)
     )
 )
+
+fun cardBorderGradient(borderColor: Color = DarkBorder) = DefaultCardBorderBrush
 
 // ═══════════════════════════════════════════════════════════════════════
 // Custom Extended Palette for Drone Statuses

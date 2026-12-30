@@ -1,5 +1,6 @@
 package com.freefcc.app
 
+import androidx.compose.runtime.Immutable
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -10,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * with collectAsStateWithLifecycle(). Every field here represents something
  * the UI needs to render.
  */
+@Immutable
 data class AppState(
     val status: String = "idle",
     val message: String = "",

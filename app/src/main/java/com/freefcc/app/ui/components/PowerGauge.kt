@@ -44,29 +44,16 @@ fun FccPowerRingGauge(
     regionReadback: String = ""
 ) {
     val ringColor = if (isFccEnabled) Green else Cyan
-    val infiniteTransition = if (isFccEnabled) {
-        rememberInfiniteTransition(label = "powerRingTransition")
-    } else {
-        null
+    val targetAlpha = if (isFccEnabled) 0.9f else 0.75f
+    val sweepBrush = androidx.compose.runtime.remember(ringColor, targetAlpha) {
+        Brush.sweepGradient(
+            listOf(
+                ringColor.copy(alpha = 0.0f),
+                ringColor.copy(alpha = targetAlpha),
+                ringColor.copy(alpha = 0.0f)
+            )
+        )
     }
-    val rotationState = infiniteTransition?.animateFloat(
-        initialValue = -90f,
-        targetValue = 270f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ringRotation"
-    )
-    val pulseAlphaState = infiniteTransition?.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ringPulse"
-    )
 
     Box(
         contentAlignment = Alignment.Center,
@@ -76,8 +63,6 @@ fun FccPowerRingGauge(
             val strokeWidth = 4.dp.toPx() // Apple Watch style thin stroke
             val radius = (size.minDimension - strokeWidth) / 2
             val centerOffset = Offset(size.width / 2, size.height / 2)
-            val currentRotation = rotationState?.value ?: -90f
-            val currentPulseAlpha = pulseAlphaState?.value ?: 0.75f
 
             // Background subtle track
             drawCircle(
@@ -86,15 +71,9 @@ fun FccPowerRingGauge(
                 style = Stroke(width = strokeWidth)
             )
 
-            rotate(degrees = if (isFccEnabled) currentRotation else -90f, pivot = centerOffset) {
+            rotate(degrees = -90f, pivot = centerOffset) {
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        listOf(
-                            ringColor.copy(alpha = 0.0f),
-                            ringColor.copy(alpha = currentPulseAlpha),
-                            ringColor.copy(alpha = 0.0f)
-                        )
-                    ),
+                    brush = sweepBrush,
                     startAngle = 0f,
                     sweepAngle = if (isFccEnabled) 360f else 280f,
                     useCenter = false,

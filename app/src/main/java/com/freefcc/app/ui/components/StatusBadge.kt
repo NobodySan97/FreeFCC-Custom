@@ -79,10 +79,12 @@ fun ModeBadge(
     detail: String,
     modifier: Modifier = Modifier
 ) {
-    val bgBrush = if (isFccEnabled) {
-        Brush.horizontalGradient(listOf(Color(0xFF2A1A10), Color(0xFF3A2113), Color(0xFF2A1A10)))
-    } else {
-        Brush.horizontalGradient(listOf(BgLight.copy(alpha = 0.4f), BgLight.copy(alpha = 0.2f)))
+    val bgBrush = remember(isFccEnabled) {
+        if (isFccEnabled) {
+            Brush.horizontalGradient(listOf(Color(0xFF2A1A10), Color(0xFF3A2113), Color(0xFF2A1A10)))
+        } else {
+            Brush.horizontalGradient(listOf(BgLight.copy(alpha = 0.4f), BgLight.copy(alpha = 0.2f)))
+        }
     }
 
     val checkScale = remember { Animatable(0f) }
@@ -158,36 +160,13 @@ fun PulsingStatusDot(
         Box(modifier = modifier.size(sizeDp.dp).background(color, CircleShape))
         return
     }
-    val infiniteTransition = rememberInfiniteTransition(label = "pulseTransition")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.45f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
 
+    // Static outer glow halo avoids 60fps UI-thread Choreographer ticks while idle/scrolling.
     Box(contentAlignment = Alignment.Center, modifier = modifier.size((sizeDp + 4).dp)) {
         Box(
             modifier = Modifier
-                .size(sizeDp.dp)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    this.alpha = alpha * 0.45f
-                }
-                .background(color, CircleShape)
+                .size((sizeDp + 4).dp)
+                .background(color.copy(alpha = 0.28f), CircleShape)
         )
         Box(
             modifier = Modifier

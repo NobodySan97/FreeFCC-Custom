@@ -20,4 +20,11 @@ internal object AutoFccPackagePolicy {
             else -> AutoFccPackageAction.NONE
         }
     }
+
+    /**
+     * Covers direct re-entry into Vitya after manually re-arming standalone Auto FCC
+     * without switching through stock DJI Fly in between.
+     */
+    fun shouldPauseRunningStandalone(currentPackage: String, isStandaloneRunning: Boolean): Boolean =
+        currentPackage == VITYA_PACKAGE && isStandaloneRunning
 }

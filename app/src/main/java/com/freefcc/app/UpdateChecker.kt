@@ -2,6 +2,7 @@ package com.freefcc.app
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -13,6 +14,7 @@ import java.security.MessageDigest
  * Checks for app updates by querying the GitHub Releases API.
  * Supports both Stable ("latest") and Experimental ("all releases / prerelease") channels.
  */
+@Immutable
 data class UpdateInfo(
     val version: String,       // e.g. "1.5.66"
     val title: String,         // e.g. "v1.5.66 - FreeFCC Custom Release"

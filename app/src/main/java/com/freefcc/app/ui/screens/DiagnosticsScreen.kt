@@ -49,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -346,11 +348,15 @@ fun DiagnosticsScreenContent(
                 Surface(
                     color = Color(0xFF0C0E11),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(240.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp)
+                        .clearAndSetSemantics { contentDescription = "Diagnostic log console" }
                 ) {
                     LazyColumn(modifier = Modifier.padding(8.dp).fillMaxSize()) {
                         itemsIndexed(
-                            items = displayedLogs
+                            items = displayedLogs,
+                            key = { index, _ -> index }
                         ) { index, entry ->
                             val color = when {
                                 entry.contains("enabled", true) || entry.contains("connected", true) ||

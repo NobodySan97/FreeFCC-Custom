@@ -12,6 +12,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +53,9 @@ fun ProgressDisplay(
                 trackColor = BgLight
             )
         } else {
+            val progressBrush = remember(startColor, endColor) {
+                Brush.horizontalGradient(listOf(startColor, endColor))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -64,7 +68,7 @@ fun ProgressDisplay(
                         .fillMaxWidth(safeProgress)
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(Brush.horizontalGradient(listOf(startColor, endColor)))
+                        .background(progressBrush)
                 )
             }
             Spacer(Modifier.height(4.dp))

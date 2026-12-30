@@ -34,6 +34,13 @@ import com.freefcc.app.ui.theme.Red
 import com.freefcc.app.ui.theme.TextGray
 import com.freefcc.app.ui.theme.TextWhite
 
+private val NavTabs = listOf(
+    Triple("FCC", Icons.Filled.Wifi, 0),
+    Triple("Modem", Icons.Filled.SettingsInputAntenna, 1),
+    Triple("Diag", Icons.Outlined.Info, 2),
+    Triple("Update", Icons.Outlined.SystemUpdate, 3)
+)
+
 @Composable
 fun SideNavigationRail(
     currentPage: Int,
@@ -41,13 +48,6 @@ fun SideNavigationRail(
     updateAvailable: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf(
-        Triple("FCC", Icons.Filled.Wifi, 0),
-        Triple("Modem", Icons.Filled.SettingsInputAntenna, 1),
-        Triple("Diag", Icons.Outlined.Info, 2),
-        Triple("Update", Icons.Outlined.SystemUpdate, 3)
-    )
-
     NavigationRail(
         containerColor = Color.White.copy(alpha = 0.03f),
         contentColor = TextWhite,
@@ -61,7 +61,7 @@ fun SideNavigationRail(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            tabs.forEach { (label, icon, index) ->
+            NavTabs.forEach { (label, icon, index) ->
                 val selected = currentPage == index
                 NavigationRailItem(
                     selected = selected,
@@ -99,7 +99,7 @@ fun SideNavigationRail(
                         unselectedTextColor = TextGray
                     )
                 )
-                if (index < tabs.lastIndex) {
+                if (index < NavTabs.lastIndex) {
                     Spacer(Modifier.height(8.dp))
                 }
             }

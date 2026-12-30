@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.2 - 2026-12-30
+
+- **Fluidità UI & Ottimizzazioni Compose (`MainActivity`, `AppState`, `PowerGauge`, `StatusBadge`):**
+  - Aggiornato `androidx.compose:compose-bom` a `2025.12.00` (Compose 1.10 con `RectManager`) per abbattere il costo del ricalcolo di semantica e coordinate durante scorrimenti e cambi scheda con servizi di accessibilità attivi.
+  - Pre-composte tutte e 4 le schede in `HorizontalPager` (`beyondViewportPageCount = 3`) rimuovendo la semantica dalle pagine fuori schermo (`clearAndSetSemantics`) e dalla console log in `DiagnosticsScreen`, con salto diretto (`scrollToPage`) su schede non adiacenti.
+  - Raccolto solo `updateAvailable` in `AppRoot`, annotati `AppState` e `UpdateInfo` con `@Immutable`, rimossi il fade-in iniziale a schermo intero e i ticker continui a 60 FPS su `FccPowerRingGauge` e `PulsingStatusDot`, e memoizzati i `Brush` e le chiavi `LazyColumn`.
+- **Auto FCC & Compatibilità `dji.go.v6` (`AutoFccPackagePolicy`, `DjiFlyAccessibilityService`):**
+  - Esteso `syncAutoFccOwner` con `shouldPauseRunningStandalone()` per mettere in pausa `FccKeepaliveService` anche al rientro diretto su `dji.go.v6` dopo riattivazione manuale di Auto FCC in app, senza passare prima da `dji.go.v5`.
+
 ## 1.6.1 - 2026-12-29
 
 - **Riordino UI Schermate Secondarie & Componenti:**

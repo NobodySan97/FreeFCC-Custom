@@ -15,9 +15,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOutCubic
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -28,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 import com.freefcc.app.ui.components.SideNavigationRail
@@ -261,54 +259,61 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val AppRootBackgroundBrush = Brush.verticalGradient(
+    listOf(DarkBackground, DarkBackgroundMid, DarkBackground)
+)
+
 @Composable
 private fun AppRoot(viewModel: FccViewModel) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val updateAvailable by remember(viewModel) {
+        viewModel.state.map { it.updateAvailable }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
     val pagerState = rememberPagerState(initialPage = 0) { 4 }
     val scope = rememberCoroutineScope()
-
-    val entrance = remember { Animatable(0f) }
-    var entranceDone by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        entrance.animateTo(1f, tween(700, easing = EaseOutCubic))
-        entranceDone = true
-    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(DarkBackground, DarkBackgroundMid, DarkBackground)
-                )
-            )
-            .then(
-                // Drop offscreen alpha layer once the initial fade-in completes.
-                if (entranceDone) Modifier
-                else Modifier.graphicsLayer { alpha = entrance.value }
-            )
+            .background(AppRootBackgroundBrush)
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
             // Side navigation
             SideNavigationRail(
                 currentPage = pagerState.currentPage,
                 onPageSelected = { index ->
-                    scope.launch { pagerState.animateScrollToPage(index) }
+                    scope.launch {
+                        if (kotlin.math.abs(index - pagerState.currentPage) <= 1) {
+                            pagerState.animateScrollToPage(index)
+                        } else {
+                            pagerState.scrollToPage(index)
+                        }
+                    }
                 },
-                updateAvailable = state.updateAvailable
+                updateAvailable = updateAvailable
             )
 
-            // Page content — fills remaining space with dedicated modular screens
+            // Page content — keep all 4 pages composed to avoid mid-swipe stutters,
+            // while stripping semantics from offscreen pages so Accessibility traversal stays O(visible).
             HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = 3,
                 modifier = Modifier.fillMaxSize().weight(1f),
                 userScrollEnabled = true
             ) { page ->
-                when (page) {
-                    0 -> FccScreen(viewModel = viewModel)
-                    1 -> ModemScreen(viewModel = viewModel)
-                    2 -> DiagnosticsScreen(viewModel = viewModel)
-                    3 -> UpdateScreen(viewModel = viewModel)
+                val activeForSemantics = page == pagerState.currentPage || page == pagerState.targetPage
+                Box(
+                    modifier = if (activeForSemantics) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.fillMaxSize().clearAndSetSemantics {}
+                    }
+                ) {
+                    when (page) {
+                        0 -> FccScreen(viewModel = viewModel)
+                        1 -> ModemScreen(viewModel = viewModel)
+                        2 -> DiagnosticsScreen(viewModel = viewModel)
+                        3 -> UpdateScreen(viewModel = viewModel)
+                    }
                 }
             }
         }
