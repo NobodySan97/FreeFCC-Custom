@@ -38,8 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -78,7 +76,7 @@ fun DroneSerialCard(
     val activeSerial = manualSerial.ifEmpty { aircraftSerial }
     val isManual = manualSerial.isNotEmpty()
     val hasSerial = activeSerial.isNotEmpty()
-    val clipboardManager = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyToClipboard()
 
     var isEditingManualSerial by remember { mutableStateOf(false) }
     var inputText by remember(manualSerial) { mutableStateOf(manualSerial) }
@@ -167,7 +165,7 @@ fun DroneSerialCard(
                                 if (onCopySerial != null) {
                                     onCopySerial(activeSerial)
                                 } else {
-                                    clipboardManager.setText(AnnotatedString(activeSerial))
+                                    copyToClipboard("Drone Serial", activeSerial)
                                 }
                             },
                             modifier = Modifier.size(32.dp)

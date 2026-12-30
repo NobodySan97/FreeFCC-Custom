@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +63,17 @@ fun UpdateScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        val cachedInfo = state.updateInfo
+        if (cachedInfo != null &&
+            cachedInfo.version != FccViewModel.APP_VERSION &&
+            !state.updateAvailable &&
+            !state.isCheckingUpdate
+        ) {
+            viewModel.checkForUpdates(force = true)
+        }
+    }
 
     UpdateScreenContent(
         state = state,
@@ -253,7 +265,7 @@ fun UpdateScreenContent(
             HorizontalDivider(color = DarkBorder.copy(0.5f), thickness = 1.dp)
             Spacer(Modifier.height(10.dp))
 
-            Text("Release Notes (Changelog)", color = BrandCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Release Notes (v${info.version})", color = BrandCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
 
             Surface(

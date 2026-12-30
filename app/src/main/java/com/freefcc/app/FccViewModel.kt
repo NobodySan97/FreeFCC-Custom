@@ -2647,7 +2647,7 @@ class FccViewModel(private val app: Application) : AndroidViewModel(app) {
      * its block, so the lock would stay held and the keepalive could never
      * write again until the process died.
      */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
     private fun runOnIO(block: suspend () -> Unit): Job =
         viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.ATOMIC) { block() }
 

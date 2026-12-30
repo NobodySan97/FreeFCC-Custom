@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.4 - 2026-12-30
+
+- **Updates Screen Changelog Accuracy & Refresh (`UpdateScreen`):**
+  - Displays the release version directly in the changelog header (`Release Notes (v...)`) so it is always clear which release notes are shown.
+  - Automatically refreshes the GitHub release check when opening the Updates tab if the cached release version still trails the installed app version.
+- **Compiler Warning Cleanup (`ClipboardHelper`, `DroneSerialCard`, `DiagnosticsScreen`, `FccViewModel`):**
+  - Replaced deprecated Compose `LocalClipboardManager` calls with a shared `rememberCopyToClipboard()` helper using Compose 1.10's `LocalClipboard` and `ClipEntry`.
+  - Added explicit `@OptIn(DelicateCoroutinesApi::class)` on `runOnIO()` where `CoroutineStart.ATOMIC` is intentionally required to guarantee lock cleanup.
+
 ## 1.6.3 - 2026-12-30
 
 - **Floating Overlay FCC Status Accuracy (`FloatingButtonService`, `FloatingButtonStatePolicy`):**

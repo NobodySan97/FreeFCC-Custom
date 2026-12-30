@@ -47,11 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +61,7 @@ import com.freefcc.app.GpsState
 import com.freefcc.app.LedState
 import com.freefcc.app.ui.components.GlowCard
 import com.freefcc.app.ui.components.StatusBadge
+import com.freefcc.app.ui.components.rememberCopyToClipboard
 import com.freefcc.app.ui.theme.Amber
 import com.freefcc.app.ui.theme.BrandCyan
 import com.freefcc.app.ui.theme.BrandOrange
@@ -114,7 +113,7 @@ fun DiagnosticsScreenContent(
     modifier: Modifier = Modifier
 ) {
     var isLogsCleared by remember { mutableStateOf(false) }
-    val clipboardManager = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyToClipboard()
     val context = LocalContext.current
 
     Column(
@@ -244,7 +243,7 @@ fun DiagnosticsScreenContent(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(state.diagnosticReport)) },
+                        onClick = { copyToClipboard("Diagnostic Report", state.diagnosticReport) },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(Icons.Default.ContentCopy, "Copy diagnostic report", tint = BrandCyan, modifier = Modifier.size(16.dp))
@@ -310,7 +309,7 @@ fun DiagnosticsScreenContent(
                         onClick = {
                             val header = "FreeFCC ${FccViewModel.APP_VERSION} · ${state.controllerModel.ifEmpty { "unknown" }} · Android ${Build.VERSION.RELEASE}\n"
                             val logText = header + state.logMessages.asReversed().joinToString("\n")
-                            clipboardManager.setText(AnnotatedString(logText))
+                            copyToClipboard("FreeFCC Logs", logText)
                         },
                         enabled = state.logMessages.isNotEmpty() && !isLogsCleared,
                         modifier = Modifier.size(32.dp)
@@ -618,7 +617,7 @@ fun DiagnosticsScreenContent(
                     }
                     Spacer(Modifier.width(6.dp))
                     IconButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(state.lanLogUrl)) },
+                        onClick = { copyToClipboard("LAN Log URL", state.lanLogUrl) },
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(Icons.Default.ContentCopy, "Copy URL", tint = BrandCyan, modifier = Modifier.size(16.dp))

@@ -28,6 +28,13 @@ class BatchRoutingTest {
         DumlTransport.learnedRoutes.clear()
     }
 
+    private fun awaitReceivedCount(expected: Int) {
+        val deadline = System.currentTimeMillis() + 1500
+        while (received.size < expected && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
+        }
+    }
+
     private fun frame(sender: Int, cmdSet: Int, cmdId: Int, dst: Int, payload: ByteArray) =
         DumlBuilder(0x2500).buildFrame(DumlFrame(sender, 32, cmdSet, cmdId, dst, payload))
 
@@ -116,6 +123,7 @@ class BatchRoutingTest {
                 routeFrames = true
             )
             assertTrue(report.allWritesOk)
+            awaitReceivedCount(2)
             assertEquals("two rounds, two frames", 2, received.size)
             // Round 2 is byte-identical to round 1: same sequence, same routed
             // destination, same CRC.
@@ -154,6 +162,7 @@ class BatchRoutingTest {
             assertTrue("first frame should arrive before learning route", received.isNotEmpty())
             DumlTransport.learnedRoutes.learn(9, 4)
             transportThread.join(3000)
+            awaitReceivedCount(2)
             assertEquals(2, received.size)
             assertArrayEquals(received[0], received[1])
             assertEquals("batch keeps the build-time destination", 0x09, received[0][5].toInt() and 0xFF)
