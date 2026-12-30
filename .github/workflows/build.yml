@@ -2,7 +2,6 @@ name: build
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
   pull_request:
     branches: [main]
@@ -17,13 +16,8 @@ concurrency:
 
 jobs:
   build:
-    # Branch/PR builds only. Release tags are built once by signed-release,
-    # and "release:" commits on main are covered by the tag push.
-    if: |
-      !startsWith(github.ref, 'refs/tags/v') &&
-      !contains(github.event.head_commit.message, '[skip ci]') &&
-      !contains(github.event.head_commit.message, '[ci skip]') &&
-      !(github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'release:'))
+    # PR validation only. Release tags (stable/beta) and manual dispatches run signed-release.
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
