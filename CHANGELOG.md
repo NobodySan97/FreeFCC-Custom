@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.3 - 2026-12-30
+
+- **Floating Overlay FCC Status Accuracy (`FloatingButtonService`, `FloatingButtonStatePolicy`):**
+  - Observed `FccRuntime.tracker.state` and `freefcc` preferences live so the floating badge no longer shows green (`FCC ⚡`) right after reboot merely because Auto FCC is armed in preferences.
+  - Displays amber/orange (`FCC` — `Auto FCC: ARMED`) while waiting for a Home Point trigger or periodic apply, switching to green (`FCC ⚡`) only once FCC write evidence (`lastSuccessfulWriteAtMs != null`) or an `AU` radio readback is recorded in the current session, and reverting to amber when write evidence is cleared or CE mode is restored.
+  - Added unit tests in `FloatingButtonStatePolicyTest` covering armed, applied, `AU` readback, standard region, `4G`, and idle states.
+
 ## 1.6.2 - 2026-12-30
 
 - **UI Smoothness & Compose Optimizations (`MainActivity`, `AppState`, `PowerGauge`, `StatusBadge`):**

@@ -3,6 +3,7 @@ package com.freefcc.app
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -28,6 +29,28 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+
+internal enum class FloatingFccVisualState {
+    CELLULAR_4G,
+    FCC_APPLIED,
+    AUTO_ARMED,
+    IDLE
+}
+
+/** Resolves the floating overlay badge state from actual FCC evidence rather than armed mode alone. */
+internal object FloatingButtonStatePolicy {
+    fun resolveVisualState(
+        cellularActive: Boolean,
+        autoMode: AutoFccMode?,
+        hasWriteEvidence: Boolean,
+        observedCountry: String?
+    ): FloatingFccVisualState = when {
+        cellularActive -> FloatingFccVisualState.CELLULAR_4G
+        hasWriteEvidence || observedCountry == "AU" -> FloatingFccVisualState.FCC_APPLIED
+        autoMode != null -> FloatingFccVisualState.AUTO_ARMED
+        else -> FloatingFccVisualState.IDLE
+    }
+}
 
 /**
  * Renders a semi-transparent floating overlay button and a quick mini menu over other applications (e.g. DJI Fly).
@@ -92,6 +115,14 @@ class FloatingButtonService : Service() {
     private var radioStatusTextView: TextView? = null
     private var toggleAutoButton: Button? = null
 
+    @Volatile
+    private var latestRuntimeSnapshot: FccRuntimeSnapshot = FccRuntime.tracker.state.value
+
+    @Volatile
+    private var lastObservedCountry: String? = null
+    private var hadWriteEvidence = latestRuntimeSnapshot.lastSuccessfulWriteAtMs != null
+    private var prefListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -102,7 +133,36 @@ class FloatingButtonService : Service() {
         }
         createFloatingView()
         createMiniMenuView()
+        registerPreferenceObserver()
+        observeRuntimeState()
         updateStatusDisplay()
+    }
+
+    private fun registerPreferenceObserver() {
+        val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == AutoFccSelection.PREF_MODE || key == "cellular_aircraft" || key == null) {
+                mainHandler.post { updateStatusDisplay() }
+            }
+        }
+        prefListener = listener
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    private fun observeRuntimeState() {
+        scope.launch {
+            FccRuntime.tracker.state.collect { snap ->
+                withContext(Dispatchers.Main) {
+                    val nowHasEvidence = snap.lastSuccessfulWriteAtMs != null
+                    if (hadWriteEvidence && !nowHasEvidence) {
+                        lastObservedCountry = null
+                    }
+                    hadWriteEvidence = nowHasEvidence
+                    latestRuntimeSnapshot = snap
+                    updateStatusDisplay()
+                }
+            }
+        }
     }
 
     private fun getOverlayType(): Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -393,6 +453,7 @@ class FloatingButtonService : Service() {
             AutoFccSelection.save(this, null)
             FccKeepaliveService.stop(this)
             FccRuntime.tracker.clearWriteEvidence()
+            lastObservedCountry = null
             AppForegroundService.refresh(this)
             mainHandler.post { updateStatusDisplay() }
         }
@@ -455,6 +516,7 @@ class FloatingButtonService : Service() {
                 hardwareLease.close()
             }
             withContext(Dispatchers.Main) {
+                lastObservedCountry = observedCountry
                 if (observedCountry == "AU") {
                     if (lastVibratedCountry != "AU") {
                         lastVibratedCountry = "AU"
@@ -462,20 +524,15 @@ class FloatingButtonService : Service() {
                     }
                     radioStatusTextView?.text = "Radio Status: 🟢 AU (FCC ⚡)"
                     radioStatusTextView?.setTextColor(Color.parseColor("#4CAF50"))
-                    floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#4CAF50"))
-                    floatingTextView?.setTextColor(Color.parseColor("#4CAF50"))
                 } else if (observedCountry != null) {
                     lastVibratedCountry = observedCountry
                     radioStatusTextView?.text = "Radio Status: 🟠 $observedCountry (Standard)"
                     radioStatusTextView?.setTextColor(Color.parseColor("#FFFF9D4D"))
-                    floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#FFFF9D4D"))
-                    floatingTextView?.setTextColor(Color.parseColor("#FFFF9D4D"))
                 } else {
                     radioStatusTextView?.text = "Radio Status: ⚪ Inactive / Not detected"
                     radioStatusTextView?.setTextColor(Color.parseColor("#7E8E9F"))
-                    floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#7E8E9F"))
-                    floatingTextView?.setTextColor(Color.parseColor("#7E8E9F"))
                 }
+                updateStatusDisplay()
                 floatingView?.invalidate()
             }
         }
@@ -533,34 +590,63 @@ class FloatingButtonService : Service() {
         val prefs = getSharedPreferences("freefcc", Context.MODE_PRIVATE)
         val cellularActive = prefs.contains("cellular_aircraft")
         val currentMode = if (cellularActive) null else AutoFccSelection.load(this)
-        val isAutoActive = currentMode != null
+        val hasWriteEvidence = latestRuntimeSnapshot.lastSuccessfulWriteAtMs != null
+        val visualState = FloatingButtonStatePolicy.resolveVisualState(
+            cellularActive = cellularActive,
+            autoMode = currentMode,
+            hasWriteEvidence = hasWriteEvidence,
+            observedCountry = lastObservedCountry
+        )
 
-        if (isAutoActive) {
-            floatingTextView?.text = "FCC ⚡"
-            floatingTextView?.setTextColor(Color.parseColor("#4CAF50"))
-            floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#4CAF50"))
-
-            autoFccStatusTextView?.text = if (currentMode == AutoFccMode.HOME_POINT_TEXT) {
-                "Auto FCC: 🟢 ON (Home Point)"
-            } else {
-                "Auto FCC: 🟢 ON (Periodic 10s)"
+        when (visualState) {
+            FloatingFccVisualState.CELLULAR_4G -> {
+                setFloatingBadgeStyle("4G", "#FFFF9D4D")
+                autoFccStatusTextView?.text = "Auto FCC: ⏸ PAUSED (4G active)"
+                autoFccStatusTextView?.setTextColor(Color.parseColor("#9EADB8"))
+                setAutoToggleButton(active = false)
             }
-            autoFccStatusTextView?.setTextColor(Color.parseColor("#4CAF50"))
+            FloatingFccVisualState.FCC_APPLIED -> {
+                setFloatingBadgeStyle("FCC ⚡", "#4CAF50")
+                autoFccStatusTextView?.text = when (currentMode) {
+                    AutoFccMode.HOME_POINT_TEXT -> "Auto FCC: 🟢 ON (Home Point)"
+                    AutoFccMode.PERIODIC_10S -> "Auto FCC: 🟢 ON (Periodic 10s)"
+                    null -> "Auto FCC: ⚪ OFF · FCC active"
+                }
+                autoFccStatusTextView?.setTextColor(Color.parseColor("#4CAF50"))
+                setAutoToggleButton(active = currentMode != null)
+            }
+            FloatingFccVisualState.AUTO_ARMED -> {
+                setFloatingBadgeStyle("FCC", "#FFFF9D4D")
+                autoFccStatusTextView?.text = if (currentMode == AutoFccMode.HOME_POINT_TEXT) {
+                    "Auto FCC: 🟠 ARMED (Waiting Home Point)"
+                } else {
+                    "Auto FCC: 🟠 ARMED (Periodic 10s)"
+                }
+                autoFccStatusTextView?.setTextColor(Color.parseColor("#FFFF9D4D"))
+                setAutoToggleButton(active = true)
+            }
+            FloatingFccVisualState.IDLE -> {
+                setFloatingBadgeStyle("FCC", "#FFFF9D4D")
+                autoFccStatusTextView?.text = "Auto FCC: 🔴 OFF"
+                autoFccStatusTextView?.setTextColor(Color.parseColor("#9EADB8"))
+                setAutoToggleButton(active = false)
+            }
+        }
+    }
 
+    private fun setFloatingBadgeStyle(label: String, colorHex: String) {
+        val color = Color.parseColor(colorHex)
+        floatingTextView?.text = label
+        floatingTextView?.setTextColor(color)
+        floatingBgDrawable?.setStroke(dpToPx(2), color)
+        floatingView?.invalidate()
+    }
+
+    private fun setAutoToggleButton(active: Boolean) {
+        if (active) {
             toggleAutoButton?.text = "⏹️ Disable Auto FCC"
             toggleAutoButton?.background = createButtonDrawable("#991F26")
         } else {
-            floatingTextView?.text = if (cellularActive) "4G" else "FCC"
-            floatingTextView?.setTextColor(Color.parseColor("#FFFF9D4D"))
-            floatingBgDrawable?.setStroke(dpToPx(2), Color.parseColor("#FFFF9D4D"))
-
-            autoFccStatusTextView?.text = if (cellularActive) {
-                "Auto FCC: ⏸ PAUSED (4G active)"
-            } else {
-                "Auto FCC: 🔴 OFF"
-            }
-            autoFccStatusTextView?.setTextColor(Color.parseColor("#9EADB8"))
-
             toggleAutoButton?.text = "⚡ Enable Home Point Auto FCC"
             toggleAutoButton?.background = createButtonDrawable("#FF4CAF50")
         }
@@ -597,6 +683,11 @@ class FloatingButtonService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        prefListener?.let { listener ->
+            getSharedPreferences("freefcc", Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(listener)
+        }
+        prefListener = null
         scope.cancel()
         hideMiniMenu()
         floatingView?.let { view ->
