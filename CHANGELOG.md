@@ -2,98 +2,98 @@
 
 ## 1.6.2 - 2026-12-30
 
-- **Fluidità UI & Ottimizzazioni Compose (`MainActivity`, `AppState`, `PowerGauge`, `StatusBadge`):**
-  - Aggiornato `androidx.compose:compose-bom` a `2025.12.00` (Compose 1.10 con `RectManager`) per abbattere il costo del ricalcolo di semantica e coordinate durante scorrimenti e cambi scheda con servizi di accessibilità attivi.
-  - Pre-composte tutte e 4 le schede in `HorizontalPager` (`beyondViewportPageCount = 3`) rimuovendo la semantica dalle pagine fuori schermo (`clearAndSetSemantics`) e dalla console log in `DiagnosticsScreen`, con salto diretto (`scrollToPage`) su schede non adiacenti.
-  - Raccolto solo `updateAvailable` in `AppRoot`, annotati `AppState` e `UpdateInfo` con `@Immutable`, rimossi il fade-in iniziale a schermo intero e i ticker continui a 60 FPS su `FccPowerRingGauge` e `PulsingStatusDot`, e memoizzati i `Brush` e le chiavi `LazyColumn`.
-- **Auto FCC & Compatibilità `dji.go.v6` (`AutoFccPackagePolicy`, `DjiFlyAccessibilityService`):**
-  - Esteso `syncAutoFccOwner` con `shouldPauseRunningStandalone()` per mettere in pausa `FccKeepaliveService` anche al rientro diretto su `dji.go.v6` dopo riattivazione manuale di Auto FCC in app, senza passare prima da `dji.go.v5`.
+- **UI Smoothness & Compose Optimizations (`MainActivity`, `AppState`, `PowerGauge`, `StatusBadge`):**
+  - Upgraded `androidx.compose:compose-bom` to `2025.12.00` (Compose 1.10 with `RectManager`) to cut semantics and coordinate recomputation overhead during scrolling and tab switches while accessibility services are enabled.
+  - Pre-composed all 4 tabs in `HorizontalPager` (`beyondViewportPageCount = 3`) while pruning semantics on offscreen pages (`clearAndSetSemantics`) and on the log console in `DiagnosticsScreen`, using direct `scrollToPage` jumps for non-adjacent tabs.
+  - Collected only `updateAvailable` in `AppRoot`, annotated `AppState` and `UpdateInfo` with `@Immutable`, removed the full-screen initial alpha fade and continuous 60 FPS canvas/pulse tickers on `FccPowerRingGauge` and `PulsingStatusDot`, and memoized `Brush` allocations and `LazyColumn` item keys.
+- **Auto FCC & `dji.go.v6` Compatibility (`AutoFccPackagePolicy`, `DjiFlyAccessibilityService`):**
+  - Extended `syncAutoFccOwner` with `shouldPauseRunningStandalone()` so `FccKeepaliveService` also pauses on direct re-entry into `dji.go.v6` after manually re-arming Auto FCC in the app without switching through `dji.go.v5` first.
 
 ## 1.6.1 - 2026-12-29
 
-- **Riordino UI Schermate Secondarie & Componenti:**
-  - `ModemScreen`: portato in evidenza `4G Link Mode` e `WA341 4G Session` / `4G Activation`, nascosto il box messaggio 4G quando vuoto, rese richiudibili `DroneSerialCard` (quando seriale valido) e `4G Socket Probe` (`/duss/mb/0x205`).
-  - `DiagnosticsScreen`: portati in alto `FCC Diagnostic` e `Process Logs`, compattata la card LED su `RM700` e affiancati i pulsanti `Identity` / `RC Version` in `System Technical Details`.
-  - `UpdateScreen`: gestito lo stato pre-check (`info == null && !updateChecked`) con pulsante `CHECK FOR UPDATES`, selettore canale e card Ko-fi sempre visibili.
-  - `SideNavigationRail` & `GlowCard`: aggiunto supporto `verticalScroll` nella barra laterale e clipping corretto del ripple su `GlowCard` tramite `shape` condivisa in `glassmorphism`.
-- **Toolchain Gradle / AGP & Stabilità Test (`build.gradle.kts`, `gradle-wrapper`, `BatchRoutingTest`):**
-  - Aggiornato Gradle Wrapper a `9.9.4` (checksum ufficiale verificato per CI `validate-wrappers`), **Android Gradle Plugin** a `9.5.3` con supporto Kotlin built-in (`JvmTarget.JVM_21`), e Compose Compiler plugin a `2.2.10`.
-  - Corretto il quoting di `APP_HOME` / `JAVA_HOME` in `gradlew.bat` per i percorsi Windows contenenti `&`.
-  - Reso deterministico `BatchRoutingTest.routedBatchIsFixedAtBuildTimeEvenIfRoutesChangeBetweenRounds` attendendo la ricezione del primo frame invece del `Thread.sleep(20)` fisso.
+- **Secondary Screens & Component Layout Polish:**
+  - `ModemScreen`: promoted `4G Link Mode` and `WA341 4G Session` / `4G Activation`, hid the 4G message box when empty, and made `DroneSerialCard` (when a valid serial is present) and `4G Socket Probe` (`/duss/mb/0x205`) collapsible.
+  - `DiagnosticsScreen`: moved `FCC Diagnostic` and `Process Logs` to the top, compacted the LED card on `rm700`, and placed `Identity` / `RC Version` side by side in `System Technical Details`.
+  - `UpdateScreen`: handled the pre-check state (`info == null && !updateChecked`) with a `CHECK FOR UPDATES` button while keeping the channel selector and Ko-fi card visible.
+  - `SideNavigationRail` & `GlowCard`: added `verticalScroll` support to the navigation rail and fixed ripple clipping on `GlowCard` via shared `shape` in `glassmorphism`.
+- **Gradle / AGP Toolchain & Test Stability (`build.gradle.kts`, `gradle-wrapper`, `BatchRoutingTest`):**
+  - Updated Gradle Wrapper to `9.9.4` (official checksum verified for CI `validate-wrappers`), **Android Gradle Plugin** to `9.5.3` with built-in Kotlin support (`JvmTarget.JVM_21`), and Compose Compiler plugin to `2.2.10`.
+  - Fixed `APP_HOME` / `JAVA_HOME` quoting in `gradlew.bat` for Windows paths containing `&`.
+  - Made `BatchRoutingTest.routedBatchIsFixedAtBuildTimeEvenIfRoutesChangeBetweenRounds` deterministic by awaiting the first received frame instead of sleeping `20 ms`.
 
 ## 1.6.0 - 2026-12-29
 
-- **Riorganizzazione Architetturale & UI Home (`FccScreen`, `FccViewModel`, `DumlTransport`):**
-  - Estratti da `DumlTransport.kt` e `FccViewModel.kt` i moduli dedicati [DumlCodec.kt](app/src/main/java/com/freefcc/app/DumlCodec.kt), [SerialParser.kt](app/src/main/java/com/freefcc/app/SerialParser.kt), [AppState.kt](app/src/main/java/com/freefcc/app/AppState.kt), [LanCommandRouter.kt](app/src/main/java/com/freefcc/app/LanCommandRouter.kt) e [FccControlFormatters.kt](app/src/main/java/com/freefcc/app/FccControlFormatters.kt).
-  - Ridisegnata la home (`FccScreen`) per schermi orizzontali da 5.5" dei radiocomandi DJI: `FccPowerRingGauge` e `ModeBadge` affiancati, pulsante `OPEN DJI FLY` integrato subito sotto `ENABLE FCC MODE`, sezione seriale manuale richiudibile di default e card permessi auto-compatta quando entrambi i permessi sono attivi.
-- **UX Stato FCC & Permessi Iniziali (`MainActivity`, `FccScreen`):**
-  - Rimossi i testi ripetitivi `"RF mode unverified; firmware 01.00.0900 may ignore it"` e `"FCC?"` in favore di uno stato classico pulito (`FCC ENABLED` / `FCC ON` / `check DJI Fly`), mantenendo la verifica `VERIFIED` e le segnalazioni `MISMATCH`/`FAILED`.
-  - Corretto il badge dell'header in `FccScreen`: mostra **`STABLE`** (verde) per le release stabili anziché **`BETA`** hardcoded.
-  - Aggiunto il prompt iniziale sequenziale in `MainActivity` per il permesso **Accessibilità** (dopo Notifiche ed Esclusione Batteria) con attivazione automatica di `Auto FCC - Home Point` al rientro dalle Impostazioni.
+- **Architectural Refactor & Home UI (`FccScreen`, `FccViewModel`, `DumlTransport`):**
+  - Extracted dedicated modules from `DumlTransport.kt` and `FccViewModel.kt`: [DumlCodec.kt](app/src/main/java/com/freefcc/app/DumlCodec.kt), [SerialParser.kt](app/src/main/java/com/freefcc/app/SerialParser.kt), [AppState.kt](app/src/main/java/com/freefcc/app/AppState.kt), [LanCommandRouter.kt](app/src/main/java/com/freefcc/app/LanCommandRouter.kt), and [FccControlFormatters.kt](app/src/main/java/com/freefcc/app/FccControlFormatters.kt).
+  - Redesigned the home screen (`FccScreen`) for 5.5" landscape DJI controller displays: side-by-side `FccPowerRingGauge` and `ModeBadge`, `OPEN DJI FLY` directly below `ENABLE FCC MODE`, manual serial section collapsed by default, and permissions card auto-collapsed once both permissions are granted.
+- **FCC Status UX & Startup Permissions (`MainActivity`, `FccScreen`):**
+  - Replaced repetitive `"RF mode unverified; firmware 01.00.0900 may ignore it"` / `"FCC?"` text with a clean classic state (`FCC ENABLED` / `FCC ON` / `check DJI Fly`), preserving `VERIFIED` readback and `MISMATCH`/`FAILED` reporting.
+  - Fixed the `FccScreen` header badge to display **`STABLE`** (green) for stable releases instead of hardcoded **`BETA`**.
+  - Added a sequential startup prompt in `MainActivity` for the **Accessibility** permission (after Notifications and Battery Optimization) with automatic activation of `Auto FCC - Home Point` upon returning from Settings.
 
 ## 1.5.92 - 2026-12-29
 
-- **Trasporto & Parità Upstream (`DumlTransport`, `FccCountryRegion`, `FccKeepaliveService`):**
-  - Lock per porta condiviso tra tutte le istanze in `DumlTransport` (`proxyLocks`, `discoveryLock`), protezione dell'intero ciclo `captureFrames` / `exchangeWire` / `listenForSerial` / `sendAndReadRaw` / `listenTcpPassive` / `writeTcpOnce`, e rimozione della ri-risoluzione porta dentro `sendFramesDetailedLocked`.
-  - Corretto `sendFramesUnixAwaitResponse` (`pending.copyInto` offset, distinzione `SocketTimeoutException` / `IOException`, attesa inter-frame), rimosso l'early-exit di serial parsing in `listenForSerial` e attivato `routeFrames = true` in `sendAndReceive`, `FccCountryRegion` e nel percorso bootstrap/country di `FccKeepaliveService`.
-  - Corretti `ACTION_START` (chiamata `cancelWorkers()`), controllo `cellular_aircraft` in `FccKeepaliveService.start()`, `AppForegroundService` e `FloatingButtonService`, ed evitato l'hold di `HardwareLock` durante `transport.connect()` offline in `startRadioHoldLoop`.
+- **Transport & Upstream Parity (`DumlTransport`, `FccCountryRegion`, `FccKeepaliveService`):**
+  - Shared per-port locks across all `DumlTransport` instances (`proxyLocks`, `discoveryLock`), guarded full `captureFrames` / `exchangeWire` / `listenForSerial` / `sendAndReadRaw` / `listenTcpPassive` / `writeTcpOnce` lifecycles, and removed redundant port re-resolution inside `sendFramesDetailedLocked`.
+  - Fixed `sendFramesUnixAwaitResponse` (`pending.copyInto` offset, `SocketTimeoutException` vs `IOException` handling, inter-frame delay), removed early serial-parse exit in `listenForSerial`, and enabled `routeFrames = true` in `sendAndReceive`, `FccCountryRegion`, and the bootstrap/country path of `FccKeepaliveService`.
+  - Fixed `ACTION_START` (`cancelWorkers()`), `cellular_aircraft` guards in `FccKeepaliveService.start()`, `AppForegroundService`, and `FloatingButtonService`, and avoided holding `HardwareLock` across offline `transport.connect()` in `startRadioHoldLoop`.
 - **Activity, Overlay & ViewModel (`MainActivity`, `FloatingButtonService`, `FccViewModel`):**
-  - Serializzati i prompt di notifica ed esclusione batteria in `MainActivity.onCreate()`, aggiunto ripristino automatico di `HOME_POINT_TEXT` al rientro dalle impostazioni di Accessibilità e guardia `cellular_aircraft`.
-  - Corretto `toggleAutoFccHomePoint()` nel servizio flottante per gestire anche lo stop di `PERIODIC_10S` e `clearWriteEvidence()` su ripristino `"DE"` (ri-controllando `cellular_aircraft` dopo `HardwareLock`).
-  - Verifica FCC sempre abilitata in `enableFcc()`, acquisizione lock prima di `stopKeepalive()` in `disableFcc()`, `report.allWritesOk` in `runFccDiagnostic()`, gestione `fccOutcome != "mismatch"` nel tracker runtime, aggiornamento `aircraftFirmware` da `queryDeviceInfo()`, `change4g` off-main-thread con sblocco `holdFcc(false)` coerente, fissaggio `AutoFccSelection` solo ad avvio riuscito, rimozione sfarfallio UI su `setGps()` e fallback installer non bloccato su `!canRequestPackageInstalls()`.
-- **UI Compose, Config & Test:**
-  - Badge `"WIRELESS"` in `ConnectionStateHeader`; distinzione accurata tra esiti FCC/CE, vincolo `isConnected` e stato verificato in `FccScreen` / `PowerGauge`; fix `conflict`, switch monitoraggio e vincoli 4G in `ModemScreen`; `Query Controller Version`, `horizontalScroll`, Share con `try/catch`, protezione LED su `rm700` e intestazione log cronologica in `DiagnosticsScreen`; selettore canale sempre visibile in `UpdateScreen`; guardie busy in `DroneSerialCard` ed ellissi / barra indeterminata in `StatusBadge` e `LoadingIndicator`.
-  - Esteso `configChanges` in `AndroidManifest.xml`, aggiunte regole enum ProGuard in `proguard-rules.pro`, corretto `gradlew.bat` per path con `&` e `JAVA_HOME`, e allineato `--prerelease` in `.github/workflows/build.yml`.
-  - Ripristinato `keepaliveProfile_isRadioOnly` in `RegionParseTest` e aggiunti test su `LanControlTest` e `DumlTransportLoopbackTest` (`52` suite, `403` test verdi).
+  - Serialized notification and battery exemption prompts in `MainActivity.onCreate()`, restored `HOME_POINT_TEXT` upon returning from Accessibility settings, and enforced the `cellular_aircraft` guard.
+  - Fixed `toggleAutoFccHomePoint()` in the floating overlay to also stop `PERIODIC_10S` and call `clearWriteEvidence()` on `"DE"` restore (re-checking `cellular_aircraft` after acquiring `HardwareLock`).
+  - Kept FCC verification enabled in `enableFcc()`, acquired lock before `stopKeepalive()` in `disableFcc()`, checked `report.allWritesOk` in `runFccDiagnostic()`, tracked `fccOutcome != "mismatch"` in runtime state, updated `aircraftFirmware` from `queryDeviceInfo()`, moved `change4g` off the main thread with consistent `holdFcc(false)` release, persisted `AutoFccSelection` only after a successful start, removed UI flicker on `setGps()`, and prevented `!canRequestPackageInstalls()` from blocking fallback APK installs.
+- **Compose UI, Config & Tests:**
+  - Added `"WIRELESS"` badge in `ConnectionStateHeader`; distinguished FCC/CE verdicts, `isConnected` state, and verified readback in `FccScreen` / `PowerGauge`; fixed `conflict`, monitor switch, and 4G guards in `ModemScreen`; added `Query Controller Version`, `horizontalScroll`, `try/catch` around Share, `rm700` LED guard, and chronological log header in `DiagnosticsScreen`; kept update channel selector always visible in `UpdateScreen`; added busy guards in `DroneSerialCard` and ellipsis / indeterminate progress bar in `StatusBadge` and `LoadingIndicator`.
+  - Expanded `configChanges` in `AndroidManifest.xml`, added enum ProGuard rules in `proguard-rules.pro`, fixed `gradlew.bat` for paths with `&` and `JAVA_HOME`, and aligned `--prerelease` in `.github/workflows/build.yml`.
+  - Restored `keepaliveProfile_isRadioOnly` in `RegionParseTest` and added `LanControlTest` and `DumlTransportLoopbackTest` coverage (`52` suites, `403` tests passing).
 
 ## 1.5.91 - 2026-12-29
 
-- **Allineamento completo a Upstream v1.7.5:** Integrati tutti gli aggiornamenti da `upstream/main` (`v1.7.0` → `v1.7.5`) preservando le funzionalità e la UI split di `FreeFCC-Custom` (`Auto FCC` Home Point / 10 s, overlay flottante, LAN API, GPS/LED, 4G mirato).
-- **Routing Nuovo Firmware & Modalità FCC (`FccRouting`, `fcc_compact.json`):** Discovery delle tabelle rotte `0xB8` su WLM e TCP, apprendimento passivo continuo delle rotte dalle telemetrie (`routeLearner`), applicazione per-round con batch instradato una volta per tentativo, contatore sequenza condiviso (`0x1000`), fallback TCP per relay stream su `/duss/mb/0x205` (`isRouterReachable`), selettore `Auto` / `New FW` / `Compact` in `FccScreen` e preparazione servizi controller (`ControllerServices`: `switch_abc` / `blackbox_service`).
-- **Sessione 4G Sperimentale WA341 (`CellularSession`):** Aggiunti controlli On/Off WA341 con dialogo di conferma in `ModemScreen`, monitoraggio periodico a schermo aperto (`check4gLink(monitor)`), guida SIM/APN, finestra `WlmProbe` da 600 ms e ripristino CE allo stop; `is4gEndpointReachable` e `sendFramesUnixAwaitResponse` aggiornati a `SOCK_STREAM` su `/duss/mb/0x205`.
-- **Bugfix & Ottimizzazioni da Audit:**
-  - `FccRuntimeTracker.beginHardwareSession(Int?)` supporta connessioni `wirelessOnly` senza porta TCP; `clearWriteEvidence()` su ripristino CE e pausa 4G impedisce il ripristino spurio di `isFccEnabled`.
-  - Bloccato l'avvio di Auto-FCC da `AppForegroundService`, `FloatingButtonService` e `FccKeepaliveService` mentre è attiva una sessione 4G (`cellular_aircraft`).
-  - Su path legacy, `enableFcc()` esegue comunque il readback post-profilo se `FccCountryRegion.ensure` non aveva ricevuto risposta.
-  - Sostituito `SimpleDateFormat` con `DateTimeFormatter` thread-safe nei log, rimosso il layer offscreen `graphicsLayer` a fine animazione in `MainActivity`, disattivata l'animazione infinita di `FccPowerRingGauge` a riposo, corretta la chiave `LazyColumn` dei log in `DiagnosticsScreen`, reso visibile `updateError` anche con metadati in cache in `UpdateScreen`, azzerato stato download al cambio canale e delegato `performClick()` su `FloatingButtonService`.
-  - Esposti in LAN `/api/status` i campi `fcc_path`, `fcc_mode`, `applied_via`, `wireless_only` e `cellular_session`.
-- **Test:** Integrati i test upstream (`BatchRoutingTest`, `CellularSessionTest`, `ControllerServicesTest`, `DiscoveryLoopbackTest`, `FccRoutingTest`, `ReferenceParityTest`) e aggiunti test di regressione (`52` suite, `401` test verdi).
+- **Full Alignment with Upstream v1.7.5:** Merged all updates from `upstream/main` (`v1.7.0` → `v1.7.5`) while preserving `FreeFCC-Custom` features and split UI (`Auto FCC` Home Point / 10 s, floating overlay, LAN API, GPS/LED, targeted 4G).
+- **New Firmware Routing & FCC Modes (`FccRouting`, `fcc_compact.json`):** Discovery of `0xB8` routing tables over WLM and TCP, continuous passive route learning from telemetry (`routeLearner`), per-round application with one routed batch per attempt, shared sequence counter (`0x1000`), TCP fallback for relay streams on `/duss/mb/0x205` (`isRouterReachable`), `Auto` / `New FW` / `Compact` selector in `FccScreen`, and controller service preparation (`ControllerServices`: `switch_abc` / `blackbox_service`).
+- **Experimental WA341 4G Session (`CellularSession`):** Added WA341 On/Off controls with confirmation dialog in `ModemScreen`, periodic foreground monitoring (`check4gLink(monitor)`), SIM/APN guide, 600 ms `WlmProbe` window, and CE restore on stop; updated `is4gEndpointReachable` and `sendFramesUnixAwaitResponse` to `SOCK_STREAM` on `/duss/mb/0x205`.
+- **Audit Fixes & Optimizations:**
+  - `FccRuntimeTracker.beginHardwareSession(Int?)` supports `wirelessOnly` connections without a TCP port; `clearWriteEvidence()` on CE restore and 4G pause prevents stale `isFccEnabled` restoration.
+  - Blocked Auto FCC startup from `AppForegroundService`, `FloatingButtonService`, and `FccKeepaliveService` while a 4G session (`cellular_aircraft`) is active.
+  - On the legacy path, `enableFcc()` still runs post-profile readback when `FccCountryRegion.ensure` received no reply.
+  - Replaced `SimpleDateFormat` with thread-safe `DateTimeFormatter` in logs, dropped the post-entrance `graphicsLayer` offscreen layer in `MainActivity`, disabled the idle infinite animation on `FccPowerRingGauge`, fixed the log `LazyColumn` key in `DiagnosticsScreen`, displayed `updateError` even with cached metadata in `UpdateScreen`, reset download state on channel switch, and delegated `performClick()` in `FloatingButtonService`.
+  - Exposed `fcc_path`, `fcc_mode`, `applied_via`, `wireless_only`, and `cellular_session` in LAN `/api/status`.
+- **Tests:** Integrated upstream test suites (`BatchRoutingTest`, `CellularSessionTest`, `ControllerServicesTest`, `DiscoveryLoopbackTest`, `FccRoutingTest`, `ReferenceParityTest`) and regression tests (`52` suites, `401` tests passing).
 
 ## 1.5.90-beta - 2026-12-17
 
-- **Keepalive Radio ogni 2 s (`fcc_keepalive.json`):** Aggiunto il profilo radio-only upstream (4 frame: ingresso service mode, set region FCC, commit, uscita service mode; `rounds=1`, `inter_frame_delay_ms=30`, `read_window_ms=50`, sender `130`, cmd type `32`) reinviato ogni 2 secondi in entrambe le modalità Auto FCC. Caricamento fail-closed (`FCC keepalive profile unavailable`) e lease hardware/porta silenziosi: i tick saltati per lock o porta occupata non disturbano le azioni utente.
-- **Esito FCC Onesto:** Rimossi toast e claim "FCC applied"/"ready for flight"/"FCC mode active". UI, log e messaggi riportano `FCC FRAMES SENT` / `RF MODE UNKNOWN` con l'avviso `RF mode unverified; firmware 01.00.0900 may ignore it - verify in DJI Fly`; `VERIFIED` resta possibile solo con readback di regione coerente. Il gauge non mostra più "CE / standard" senza evidenza.
-- **Avviso Firmware 01.00.0900/01.00.1000:** Documentato che il velivolo può ignorare il cambio regione anche con frame inviati e ACK; nessun aggiornamento app o downgrade è promesso. Aggiornata la nota sul conflitto documentale per `06:72` (`docs/RC331_MCU_FIRMWARE.md` vs profilo hold upstream).
-- **LAN API:** `/api/status` espone `diagnostic_report` (ultimo report FCC mascherato) e `aircraft_firmware`; aggiornata `docs/LAN_CONTROL_API.md` con i nuovi campi, la semantica di `fcc_*` come sola evidenza di scrittura, la correzione del valore legacy `periodic_5s` (10 s) e l'hold radio da 2 s.
-- **Test:** Nuovi test per asset `fcc_keepalive.json`, cadenza hold 2 s, JSON LAN e presentazione UI onesta (`testDebugUnitTest` completo).
+- **2 s Radio Keepalive (`fcc_keepalive.json`):** Added the upstream radio-only profile (4 frames: enter service mode, set region FCC, commit, exit service mode; `rounds=1`, `inter_frame_delay_ms=30`, `read_window_ms=50`, sender `130`, cmd type `32`) re-sent every 2 seconds in both Auto FCC modes. Fail-closed loading (`FCC keepalive profile unavailable`) and silent hardware/port leases so skipped ticks on busy ports do not interrupt user actions.
+- **Honest FCC Outcome:** Removed "FCC applied" / "ready for flight" / "FCC mode active" toasts and claims. UI, logs, and messages report `FCC FRAMES SENT` / `RF MODE UNKNOWN` with the warning `RF mode unverified; firmware 01.00.0900 may ignore it - verify in DJI Fly`; `VERIFIED` is shown only after matching region readback. The gauge no longer implies "CE / standard" without readback evidence.
+- **Firmware 01.00.0900/01.00.1000 Notice:** Documented that the aircraft may ignore region changes even when frames and ACKs succeed; no app update or downgrade promise is implied. Updated documentation regarding the `06:72` conflict (`docs/RC331_MCU_FIRMWARE.md` vs upstream hold profile).
+- **LAN API:** `/api/status` exposes `diagnostic_report` (last masked FCC report) and `aircraft_firmware`; updated `docs/LAN_CONTROL_API.md` with the new fields, write-evidence `fcc_*` semantics, correction of legacy `periodic_5s` (10 s), and 2 s radio hold details.
+- **Tests:** Added tests for the `fcc_keepalive.json` asset, 2 s hold cadence, LAN JSON, and honest UI presentation (full `testDebugUnitTest` passing).
 
 ## 1.5.89-beta - 2026-12-17
 
-- **Allineamento Selettivo a Upstream v1.6.3:** Integrati i miglioramenti applicabili preservando tutte le funzionalità e la UI split della fork (LAN API, overlay, Auto FCC Home Point/10 s, GPS/LED, 4G mirato, `minSdk 29`).
-- **Verdetto FCC/CE Onesto (`ApplyPolicy`):** Dopo l'invio dei frame viene letto il codice regione; `VERIFIED` solo se il readback conferma una regione FCC-style (AU/NZ/US/USA/CA) o CE (inclusi GB/UK), altrimenti `SENT`/`MISMATCH`/`FAILED`. Rimossi i claim non verificabili su dBm/potenza massima.
-- **Ripristino Regione CE:** Nuovo pulsante e profilo `ce_restore.json` (singolo frame di reset); ferma prima Auto FCC e azzera la selezione, così un tick in background non riapplica FCC.
-- **Grafica e Diagnostica:** La diagnostica FCC esegue un round con finestra ACK da 400 ms, registra l'esito per frame, le versioni firmware (formato DJI `AA.BB.CCDD`) e genera un report mascherato copiabile. Aggiunto controllo read-only del link 4G (`WlmProbe`: SDR/transitorio/HYBRID).
-- **Keepalive Più Robusto:** Lease hardware silenziosi per i tick in background (la UI non lampeggia "busy"), attesa breve per le azioni utente, wake lock parziale rinnovato, stop tramite `stopService()`, avvio foreground fail-closed; un cambio FCC manuale riuscito avvia la modalità Auto FCC selezionata (default periodico 10 s se nessuna è selezionata).
-- **Updater Rafforzato:** Controllo dimensione/checksum SHA-256/firma ZIP, messaggi d'errore dettagliati (rate limit, rete, TLS, timeout), preferenza per `app-release.apk`, download prima del permesso di installazione, guardia contro APK obsoleti e parsing versioni con `V` maiuscola/suffissi; mantenuti endpoint e canali custom della fork.
-- **Trasporto e Parsing:** `sendFramesDetailed` con classificazione ACK per frame, scansione delle risposte tra telemetria mista (`findResponse`), `readRegion`, `SerialParser` robusto contro byte di checksum, gestione errori di trasporto/connect non-`IOException`.
-- **Stabilità e CI:** `runOnIO` con `CoroutineStart.ATOMIC` per non perdere il rilascio del lock in caso di cancellazione; CI con permessi minimi e controllo che il tag `v*` corrisponda a `versionName`/`APP_VERSION` e che i secret di firma siano presenti.
+- **Selective Alignment with Upstream v1.6.3:** Merged applicable improvements while preserving all fork features and split UI (LAN API, overlay, Auto FCC Home Point/10 s, GPS/LED, targeted 4G, `minSdk 29`).
+- **Honest FCC/CE Verdict (`ApplyPolicy`):** Reads the region code after frame writes; `VERIFIED` only when readback confirms an FCC-style region (`AU`/`NZ`/`US`/`USA`/`CA`) or CE (including `GB`/`UK`), otherwise `SENT`/`MISMATCH`/`FAILED`. Removed unverifiable dBm / max-power claims.
+- **CE Region Restore:** Added `ce_restore.json` profile (single reset frame) and button; stops Auto FCC first and clears selection so background ticks do not reapply FCC.
+- **UI & Diagnostics:** FCC diagnostic runs a single round with a 400 ms ACK window, logs per-frame verdicts and firmware versions (DJI `AA.BB.CCDD` format), and builds a copyable masked report. Added read-only 4G link check (`WlmProbe`: SDR/Transitional/HYBRID).
+- **More Resilient Keepalive:** Silent hardware leases for background ticks (no UI busy flicker), short waits for user actions, renewed partial wake lock, stop via `stopService()`, fail-closed foreground promotion; a successful manual FCC write starts the selected Auto FCC mode (defaulting to periodic 10 s if none is selected).
+- **Hardened Updater:** Size/SHA-256/ZIP signature checks, detailed error messages (rate limit, network, TLS, timeout), preference for `app-release.apk`, download before package-install permission prompt, downgrade guard, and version parsing with uppercase `V` / suffixes; preserved fork endpoints and channels.
+- **Transport & Parsing:** `sendFramesDetailed` with per-frame ACK classification, response scanning across mixed telemetry (`findResponse`), `readRegion`, checksum-safe `SerialParser`, and handling of non-`IOException` transport/connect failures.
+- **Stability & CI:** `runOnIO` uses `CoroutineStart.ATOMIC` so lock release is never dropped on cancellation; CI uses minimal permissions and verifies that `v*` tags match `versionName`/`APP_VERSION` and signing secrets are present.
 
 ## 1.5.88 - 2026-10-04
 
-- **Fix Permesso Vibrazione & Pulizia SDK:** Aggiunto il permesso `<uses-permission android:name="android.permission.VIBRATE" />` per correggere il lint error fatale ed eliminati i controlli di versione SDK obsoleti (< API 23/26) per target nativo Android 10+ (DJI RC 2 / RC Pro).
-- **Verifica Aggiornamenti Semantica & UI Badge:** La verifica aggiornamenti utilizza ora un confronto semantico rigoroso (`isNewerThan`) senza falsi avvisi di downgrade in caso di build locali o canali stabili; corretto il colore del badge di stato in `UpdateScreen`.
-- **Integrità SHA-256 e Download APK Resiliente:** Estrazione automatica del checksum SHA-256 dalle note di rilascio GitHub e calcolo affidabile della percentuale di download anche con risposte HTTP chunked (`Transfer-Encoding: chunked`).
-- **Resilienza Rilevamento Home Point:** Inclusione di un catalogo multilingua statico di fallback (`STATIC_FALLBACK_PHRASES`) per garantire l'armamento dell'Auto FCC anche se la lettura delle risorse di DJI Fly fallisce.
-- **Filtro Anti-Frammenti Riconoscimento Drone:** Introdotto il filtro di validazione `isModelWord` e `CATALOG_NAMES` in `AircraftModelCatalog` per impedire che testi a schermo (es. termini d'uso o dialoghi DJI) vengano scambiati per modelli di drone.
-- **Rilevamento Seriale 4G con Fallback Attivo:** In `getOrProbeSerial()`, qualora la telemetria passiva non fornisca il seriale entro 2 secondi, viene eseguita immediatamente la query attiva (`probeSerialActive`), garantendo la risoluzione affidabile del seriale per il payload 4G.
-- **Compatibilità Avvio Vitya Mod:** Integrato il rilevamento e l'avvio diretto di varianti moddate di DJI Fly (`dji.go.v6`).
+- **Vibration Permission Fix & SDK Cleanup:** Added `<uses-permission android:name="android.permission.VIBRATE" />` to fix a fatal lint error and removed obsolete SDK checks (< API 23/26) for Android 10+ controllers (DJI RC 2 / RC Pro).
+- **Semantic Update Check & UI Badge:** Update checks now use strict semantic comparison (`isNewerThan`) without false downgrade prompts on local builds or stable channels; fixed the status badge color in `UpdateScreen`.
+- **SHA-256 Integrity & Resilient APK Download:** Automatic SHA-256 checksum extraction from GitHub release notes and reliable download progress calculation even with `Transfer-Encoding: chunked` responses.
+- **Resilient Home Point Detection:** Added a static multilingual fallback catalog (`STATIC_FALLBACK_PHRASES`) so Auto FCC Home Point stays armed even if DJI Fly resource loading fails.
+- **Anti-Noise Aircraft Recognition Filter:** Introduced `isModelWord` and `CATALOG_NAMES` validation in `AircraftModelCatalog` so unrelated on-screen text (e.g., terms or DJI dialogs) is not mistaken for a drone model.
+- **4G Serial Detection with Active Fallback:** In `getOrProbeSerial()`, if passive telemetry does not supply a serial within 2 seconds, `probeSerialActive` runs immediately for reliable 4G payload serial resolution.
+- **Vitya Mod Launch Compatibility:** Added detection and direct launch support for modded DJI Fly (`dji.go.v6`).
 
 ## 1.5.87 — 2026-09-11
 
-- **Compatibilità Mod Vitya (`dji.go.v6`):** Aggiunta la policy di mutua esclusione `AutoFccPackagePolicy` che rileva l'esecuzione di DJI Fly moddata (Vitya, `dji.go.v6`) e mette automaticamente in pausa l'Auto FCC per prevenire conflitti seriali sul radiocomando, riattivandosi all'apertura di DJI Fly stock (`dji.go.v5`).
-- **Risoluzione Dinamica Parametri (GPS & LED):** Introdotti `ParameterAddress` e `ParameterHash` per risolvere dinamicamente i nomi dei parametri firmware (inclusi i nomi abbreviati `forearm_led_ctrl` e `gps_enable` delle serie più recenti come Lito X1) con ricalcolo e riscrittura CRC del profilo LED tramite `LedProfileHash`.
-- **Reset Immediato al Cambio Modello:** Reset immediato della cache parametri e dello stato verificato appena viene rilevato il cambio di modello drone sullo schermo (`confirmedModelSwap`), prevenendo l'invio di indirizzi obsoleti al nuovo velivolo.
-- **Validazione Rigorosa 4G Fail-Closed:** Aggiunti controlli di integrità strict in `Profiles.kt` per garantire l'invio esclusivo del frame mirato `0x51:0x1A`, bloccando categoricamente qualsiasi vecchio sweep a 128 frame.
+- **Vitya Mod Compatibility (`dji.go.v6`):** Added the `AutoFccPackagePolicy` mutual-exclusion rule to detect modded DJI Fly (`dji.go.v6`) and automatically pause Auto FCC to prevent serial/port contention on the controller, resuming when stock DJI Fly (`dji.go.v5`) opens.
+- **Dynamic Parameter Resolution (GPS & LED):** Introduced `ParameterAddress` and `ParameterHash` to dynamically resolve firmware parameter names (including short names `forearm_led_ctrl` and `gps_enable` on newer series such as Lito X1) with CRC recalculation and LED profile hashing via `LedProfileHash`.
+- **Immediate Reset on Model Swap:** Cleared cached parameter addresses and verified states as soon as a different aircraft model is detected on screen (`confirmedModelSwap`), preventing stale addresses from being sent to a new drone.
+- **Strict Fail-Closed 4G Validation:** Added strict integrity checks in `Profiles.kt` to guarantee exclusive use of the targeted `0x51:0x1A` frame, rejecting any legacy 128-frame sweep.
 
 ## 1.5.71-beta — 2026-08-10
 

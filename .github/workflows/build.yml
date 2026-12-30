@@ -171,15 +171,40 @@ jobs:
           sha256sum "$NEW_APK" > "${NEW_APK}.sha256"
           SHA256="$(awk '{print $1}' "${NEW_APK}.sha256")"
 
+          VERSION="${GITHUB_REF_NAME#v}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          SECTION="$(python3 -c '
+import re, sys
+ver = sys.argv[1]
+text = open("CHANGELOG.md", encoding="utf-8").read()
+m = re.search(r"(?m)^##\s+" + re.escape(ver) + r"\b[^\n]*\n(.*?)(?=^##\s+|\Z)", text, re.S)
+print(m.group(1).strip() if m else "")
+' "$VERSION")"
+
+          if [ -n "$SECTION" ]; then
+            {
+              echo "$SECTION"
+              echo ""
+              echo "APK SHA-256: $SHA256"
+            } > "$NOTES_FILE"
+            NOTES_ARGS=(--notes-file "$NOTES_FILE")
+          else
+            printf "APK SHA-256: %s\n" "$SHA256" > "$NOTES_FILE"
+            NOTES_ARGS=(--notes-file "$NOTES_FILE" --generate-notes)
+          fi
+
+          if [[ "${GITHUB_REF_NAME}" == *"-"* ]]; then
+            EXTRA_ARGS=(--prerelease)
+          else
+            EXTRA_ARGS=()
+          fi
+
           echo "Publishing $NEW_APK and checksum to release ${GITHUB_REF_NAME}"
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --clobber
+            gh release edit "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" "${NOTES_ARGS[@]}"
           else
-            if [[ "${GITHUB_REF_NAME}" == *"-"* ]]; then
-              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --notes "APK SHA-256: $SHA256" --generate-notes --prerelease
-            else
-              gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" --notes "APK SHA-256: $SHA256" --generate-notes
-            fi
+            gh release create "${GITHUB_REF_NAME}" "$NEW_APK" "${NEW_APK}.sha256" --title "${GITHUB_REF_NAME}" "${NOTES_ARGS[@]}" "${EXTRA_ARGS[@]}"
           fi
 
       - name: Cleanup Keystore
